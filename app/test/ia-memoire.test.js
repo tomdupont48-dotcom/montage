@@ -56,3 +56,10 @@ test('goûts lus dans la mémoire de Claude (feedback seulement), dossier absent
   assert.deepStrictEqual(m.claudeGouts(d), ['textes doux, pas de jaune vif']);
   assert.deepStrictEqual(m.claudeGouts(path.join(d, 'nope')), []);
 });
+
+test('un souvenir nommé « mémoire » ne disparaît pas dans le sommaire', () => {
+  const d = tmp();
+  const n = m.saveMemoire(d, { name: 'MEMOIRE', description: 'Mémoire visuelle', type: 'gout' });
+  assert.notStrictEqual(n.toLowerCase(), 'memoire');
+  assert.strictEqual(m.listMemoire(d).length, 1);
+});

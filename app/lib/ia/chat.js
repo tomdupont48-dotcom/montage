@@ -8,8 +8,8 @@ const store = require('../store');
 const { transcript } = require('./localpass');
 
 const HIST_MAX = 20;
-const MEM_INTENT = /\b(retiens|retenir|souviens|souvenir|rappelle-toi|n'oublie pas|oublie|à partir de maintenant|dorénavant|désormais|toujours|jamais|je préfère)\b/i;
-const MEM_QUESTION = /(qu'est-ce que|qu.as-tu|tu as|t'as|ce que tu).{0,20}(retenu|en mémoire|te souviens)|ta mémoire/i;
+const MEM_INTENT = /(?<![\p{L}\p{N}])(retiens|retenir|souviens|souvenir|rappelle-toi|n'oublie pas|oublie|à partir de maintenant|dorénavant|désormais|toujours|jamais|je préfère)(?![\p{L}\p{N}])/iu;
+const MEM_QUESTION = /(qu'est-ce que|qu.as-tu|tu as|t'as|ce que tu).{0,20}(retenu|en mémoire|te souviens)|qu.y a-t-il dans ta mémoire|montre.{0,10}ta mémoire/i;
 const ANNONCE = /\b(je (le |la |les )?fais|je vais|c'est fait|je zoome|j'ajoute|je mets|je change|je modifie|je coupe|je pose|j'ajuste|je rends)/i;
 const f2 = x => Number(x).toFixed(2).replace('.', ',');
 const histFile = d => path.join(store.montageDir(d), 'chat.json');
@@ -101,8 +101,7 @@ async function memoireStep({ iaDir, msg, settings }) {
   if (!String(m.description || '').trim()) return null;
   const action = m.action === 'modifier' && prev ? 'modifier' : 'ajouter';
   if (prev && action === 'modifier' && prev.description === String(m.description).trim() && (!m.comment || prev.comment === String(m.comment).trim())) return null;
-  let name = action === 'modifier' ? prev.name : (m.name || null);
-  if (action === 'ajouter' && name && existing.some(x => x.name === memoire.slug(name))) name = memoire.slug(name) + '-' + (existing.length + 1);
+  let name = action === 'modifier' ? prev.name : memoire.freeName(iaDir, m.name || m.description);
   name = memoire.saveMemoire(iaDir, { name, description: m.description, type: m.type, pourquoi: m.pourquoi, comment: m.comment });
   return { action, name, description: String(m.description).trim() };
 }
@@ -117,7 +116,7 @@ async function chat({ projectDir, iaDir, message, tVideo = null, version = null,
       { role: 'ia', text: out.reponse, at: new Date().toISOString(), memoire: out.memoire, notes: out.notes.map(n => n.id), claude: out.claude }]);
     return out;
   };
-  if (MEM_QUESTION.test(msg)) {
+  if (MEM_QUESTION.test(msg) && !MEM_INTENT.test(msg)) {
     const l = memoire.listMemoire(iaDir);
     return done({ reponse: l.length ? "Voilà ce que j'ai retenu :\n" + l.map(x => '• ' + x.description).join('\n') : "Je n'ai encore rien retenu. Dis-moi « retiens que… ».", memoire: [], notes: [], refusees: [], claude: false });
   }

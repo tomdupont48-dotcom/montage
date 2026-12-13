@@ -145,3 +145,31 @@ test('elle dit « c’est fait » sans rien poser → corrigé, elle ne ment pas
     assert.strictEqual(store.loadNotes(d)[0].text, 'fais une carte animée de Paris');
     assert.strictEqual(r.notes.length, 1);
   }));
+
+test('« retiens dans ta mémoire… » enregistre (pas pris pour une question)', () => withFake(
+  j => isMem(j) ? { action: 'ajouter', name: 'creme', description: 'Couleur crème', type: 'gout' } : { reponse: 'x' },
+  async f => {
+    const { d, iaDir } = setup();
+    const r = await chat({ projectDir: d, iaDir, message: "retiens dans ta mémoire que j'aime le crème", version: 1, duration: 30, settings: settings(f) });
+    assert.strictEqual(r.memoire.length, 1);
+    assert.strictEqual(memoire.listMemoire(iaDir).length, 1);
+  }));
+
+test('« à partir de maintenant… » est bien une phrase de mémoire', () => withFake(
+  j => isMem(j) ? { action: 'ajouter', name: 'accroche', description: 'Accroche en 2 lignes', type: 'consigne' } : { reponse: 'x' },
+  async f => {
+    const { d, iaDir } = setup();
+    const r = await chat({ projectDir: d, iaDir, message: "à partir de maintenant mets l'accroche en deux lignes", version: 1, duration: 30, settings: settings(f) });
+    assert.strictEqual(r.memoire.length, 1);
+  }));
+
+test('un nouveau souvenir n’écrase jamais un souvenir existant', () => {
+  const { iaDir } = setup();
+  return withFake(j => isMem(j) ? { action: 'ajouter', name: 'a', description: 'D' + Math.random(), type: 'gout' } : { reponse: 'x' }, async f => {
+    const { d } = setup();
+    const say = () => chat({ projectDir: d, iaDir, message: 'retiens ça', version: 1, duration: 30, settings: settings(f) });
+    await say(); memoire.saveMemoire(iaDir, { name: 'b', description: 'b', type: 'gout' }); await say(); await say();
+    memoire.deleteMemoire(iaDir, 'b'); await say();
+    assert.strictEqual(memoire.listMemoire(iaDir).length, 4);
+  });
+});

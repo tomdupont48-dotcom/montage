@@ -48,7 +48,8 @@ function writeIndex(iaDir) {
 function saveMemoire(iaDir, { name, description, type = 'consigne', pourquoi = '', comment = '' } = {}) {
   const desc = oneLine(description);
   if (!desc) throw new Error('description manquante');
-  const n = slug(name) || slug(desc) || 'souvenir';
+  let n = slug(name) || slug(desc) || 'souvenir';
+  if (n === 'memoire') n = 'memoire-1';   // « MEMOIRE.md » est le sommaire (même fichier sous Windows)
   const t = TYPES.includes(type) ? type : 'consigne';
   fs.mkdirSync(dirOf(iaDir), { recursive: true });
   const body = [`---`, `name: ${n}`, `description: ${desc}`, `type: ${t}`, `date: ${new Date().toISOString().slice(0, 10)}`, `---`, '',
@@ -60,7 +61,7 @@ function saveMemoire(iaDir, { name, description, type = 'consigne', pourquoi = '
 
 function deleteMemoire(iaDir, name) {
   const n = slug(name);
-  if (!n || n !== String(name)) return false;
+  if (!n || n !== String(name) || n === 'memoire') return false;
   const f = path.join(dirOf(iaDir), n + '.md');
   if (!fs.existsSync(f)) return false;
   fs.rmSync(f);
@@ -89,4 +90,13 @@ function claudeGouts(dir = CLAUDE_MEMORY()) {
   return out;
 }
 
-module.exports = { listMemoire, saveMemoire, deleteMemoire, memoireText, claudeGouts, slug, TYPES };
+// Nom libre : jamais celui d'un souvenir existant (suffixe après la coupe à 60 caractères).
+function freeName(iaDir, wanted) {
+  const base = (slug(wanted) || 'souvenir').slice(0, 55).replace(/-+$/, '');
+  const taken = new Set(listMemoire(iaDir).map(x => x.name).concat(['memoire']));
+  if (!taken.has(base)) return base;
+  let i = 2; while (taken.has(`${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
+
+module.exports = { freeName, listMemoire, saveMemoire, deleteMemoire, memoireText, claudeGouts, slug, TYPES };

@@ -25,8 +25,8 @@ function createChat({ getProject, getVersion, getTime, getDuration, onNotes, onM
       const p = getProject(); if (!p) return;
       btn.disabled = true;
       await api.iaChatClaude(p.dir, { texte, version: getVersion() });
-      btn.textContent = 'Envoyé à Claude';
-      await onNotes();
+      const st = await onNotes();
+      btn.textContent = st === 'attente' ? 'Partira après le travail en cours' : 'Envoyé à Claude';
     });
     return el('div', { class: 'row' }, btn);
   }
@@ -58,10 +58,12 @@ function createChat({ getProject, getVersion, getTime, getDuration, onNotes, onM
     catch (e) { r = { erreur: 'Problème : ' + e.message.replace(/^.*Error: /, '') }; }
     wait.remove();
     busy = false; $('chat-send').disabled = false;
+    const now = getProject();
+    if (!now || now.dir !== p.dir) return;   // Tom a changé de projet entre-temps : la réponse reste dans l'historique de l'autre
     if (r.erreur) { bubble('err', r.erreur); return; }
-    bubble('ia', r.reponse, [...meta(r).map(l => el('span', { class: 'meta' }, l)), ...(r.claude ? [claudeButton(text)] : [])]);
+    const b = bubble('ia', r.reponse, [...meta(r).map(l => el('span', { class: 'meta' }, l)), ...(r.claude ? [claudeButton(text)] : [])]);
     if (r.memoire && r.memoire.length) onMemoire();
-    if (r.notes && r.notes.length) await onNotes();
+    if (r.notes && r.notes.length && (await onNotes()) === 'attente') b.append(el('span', { class: 'meta' }, '⏳ Un travail est en cours : elle partira toute seule à la fin du travail en cours.'));
   }
 
   function where() {

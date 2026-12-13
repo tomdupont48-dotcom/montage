@@ -91,13 +91,16 @@ function makeMp4(file) {
     await page.waitForFunction(() => /Retenu : Le pop toujours discret/.test(document.getElementById('chat-list').textContent), null, { timeout: 10000 });
     await say('zoome plus fort ici');
     await page.waitForFunction(() => /Note posée/.test(document.getElementById('chat-list').textContent), null, { timeout: 10000 });
-    await page.waitForFunction(() => /Nouvelle version : v3/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+    await page.waitForSelector('#btn-stop:not([hidden])', { timeout: 10000 });
+    await say('zoome encore un peu ici');   // pendant le travail : la note part toute seule à la fin
+    await page.waitForFunction(() => /fin du travail en cours/.test(document.getElementById('chat-list').textContent), null, { timeout: 10000 });
+    await page.waitForFunction(() => /Nouvelle version : v4/.test(document.getElementById('status').textContent), null, { timeout: 90000 });
     await say('fais une carte animée');
     await page.waitForSelector('#chat-list button:has-text("Envoyer à Claude")', { timeout: 10000 });
     await shot('ia-5-conversation');
     await page.click('#chat-list button:has-text("Envoyer à Claude")');
-    await page.waitForFunction(() => /Nouvelle version : v4/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
-    assert.strictEqual(await nVersions(), 4);
+    await page.waitForFunction(() => /Nouvelle version : v5/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+    assert.strictEqual(await nVersions(), 5);
     await page.click('#tab-chat');
     assert.match(await page.textContent('#chat-list'), /retiens que le pop/);   // historique relu après la nouvelle version
     await page.click('#tab-notes');
@@ -123,7 +126,7 @@ function makeMp4(file) {
     await page.waitForTimeout(300);
     const before = fake.requests.length;
     await page.click('#btn-send');
-    await page.waitForFunction(() => /Nouvelle version : v5/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+    await page.waitForFunction(() => /Nouvelle version : v6/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
     assert.strictEqual(fake.requests.length, before);
     await shot('ia-4-coupee');
     assert.deepStrictEqual(errors, []);

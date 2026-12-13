@@ -2,7 +2,7 @@
 const api = window.montage;
 const player = $('player');
 const timeline = createTimeline($('timeline'));
-let project = null, current = null, running = false, media = null, logBuf = '';
+let project = null, current = null, running = false, media = null, logBuf = '', chatPending = null;
 
 const iaPanel = createIaPanel({ onChange: () => refreshUi() });
 
@@ -11,7 +11,12 @@ const chat = createChat({
   getVersion: () => current ? current.n : null,
   getTime: () => current ? player.currentTime : null,
   getDuration: () => media ? media.probe.duration : null,
-  onNotes: async () => { await refreshNotes(); if (!running && project.notes.some(n => n.state === 'a_faire')) await startJob({}); },
+  onNotes: async () => {
+    await refreshNotes();
+    if (running) { chatPending = project.dir; return 'attente'; }
+    if (project.notes.some(n => n.state === 'a_faire')) await startJob({});
+    return 'lance';
+  },
   onMemoire: () => iaPanel.refresh(),
 });
 function showTab(name) {
@@ -187,6 +192,9 @@ api.onJobDone(async (dir, r) => {
   if (r.version) $('status').textContent = `Nouvelle version : v${r.version.n}`;
   else if (r.stopped) $('status').textContent = 'Arrêté.';
   else if (!r.ok) $('status').textContent = 'Échec : voir les notes en rouge.';
+  // Des notes posées par la conversation pendant ce travail : elles partent maintenant (pas après un « Arrêter »).
+  if (chatPending === dir && !r.stopped && project.notes.some(n => n.state === 'a_faire')) { chatPending = null; await startJob({}); }
+  else if (chatPending === dir) chatPending = null;
 });
 
 // ---------- lecture ----------
