@@ -112,3 +112,14 @@ test('premier montage : setTrackedRender appelé, v1 créée', async () => {
   assert.equal(project.trackedRender(d), path.join(d, 'output', 'rendu.mp4'));
   assert.equal(fs.readFileSync(path.join(d, 'rush.MOV'), 'utf8'), 'R');
 });
+
+test('corrections : un rendu à un autre chemin devient la vidéo suivie', async () => {
+  const d = setup();
+  const other = path.join(d, 'output', 'autre.mp4');
+  fs.writeFileSync(other, 'OLD');
+  project.setTrackedRender(d, other);
+  store.addNote(d, { version: 1, start: 1, end: 2, text: 'zoom' });
+  const r = await job.startJob(d, opts('ok')).done;
+  assert.equal(r.ok, true, r.error);
+  assert.equal(project.trackedRender(d), path.join(d, 'output', 'rendu.mp4'));
+});

@@ -164,7 +164,7 @@ function startJob(projectDir, { claudePath = findClaude(), prefixArgs = [], cwd 
                 res = fail(`Claude annonce un rendu introuvable : ${result.render}`);
               } else {
                 version = project.registerVersion(projectDir, result.render, doneIds);
-                if (mode === 'premier' || !project.trackedRender(projectDir)) project.setTrackedRender(projectDir, result.render);
+                project.setTrackedRender(projectDir, result.render);
               }
             }
             if (!res) {

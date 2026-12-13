@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' montage:; img-src 'self' montage: data:; media-src montage:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Montage</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">Montage</div>
+  <button id="btn-open" class="ghost">Ouvrir un dossier…</button>
+  <div id="project-name"></div>
+  <select id="version-select" title="Version affichée" hidden></select>
+  <div class="spacer"></div>
+  <div id="status"></div>
+  <button id="btn-stop" class="ghost danger" hidden>Arrêter</button>
+  <button id="btn-send" class="primary" disabled>Envoyer à Claude</button>
+</header>
+
+<div id="claude-missing" class="banner warn" hidden>
+  Claude Code n'est pas installé sur ce PC : le bouton « Envoyer à Claude » ne peut pas marcher.
+  Installe-le une fois dans PowerShell avec <code>irm https://claude.ai/install.ps1 | iex</code>, puis lance <code>claude</code> une fois pour te connecter, et rouvre l'appli.
+</div>
+<div id="job-banner" class="banner work" hidden>
+  <span class="spinner"></span> <span id="job-text">Claude travaille…</span>
+  <button id="btn-log" class="link">Voir le détail</button>
+  <pre id="job-log" hidden></pre>
+</div>
+
+<main id="welcome" class="view">
+  <div class="welcome-card">
+    <h1>Montage</h1>
+    <p>Choisis le dossier d'un projet : ses rushes, ou une vidéo déjà montée.</p>
+    <button id="btn-open-big" class="primary big">Ouvrir un dossier de projet</button>
+    <button id="btn-last" class="ghost" hidden></button>
+  </div>
+</main>
+
+<main id="workspace" class="view" hidden>
+  <aside id="files" class="panel">
+    <div class="panel-head"><span>Fichiers du projet</span><button id="btn-files-toggle" class="link">‹</button></div>
+    <div id="files-list"></div>
+  </aside>
+
+  <section id="center">
+    <div id="chooser" hidden></div>
+    <div id="first-edit" hidden></div>
+    <div id="editor" hidden>
+      <div id="player-wrap">
+        <video id="player" preload="auto"></video>
+        <div id="player-loading" hidden>Préparation de la vidéo…</div>
+      </div>
+      <div id="transport">
+        <button id="btn-play" class="ghost" title="Lecture / pause (Espace)">▶</button>
+        <span id="time">0:00,00 / 0:00,00</span>
+        <span class="hint">Clic : un instant · Glisser : un passage · Ctrl + molette : zoom · ← → : image par image</span>
+        <div class="spacer"></div>
+        <button id="btn-zoom-out" class="ghost" title="Dézoomer">−</button>
+        <button id="btn-zoom-fit" class="ghost" title="Toute la vidéo">Tout</button>
+        <button id="btn-zoom-in" class="ghost" title="Zoomer">+</button>
+      </div>
+      <div id="timeline-wrap"><canvas id="timeline"></canvas></div>
+    </div>
+  </section>
+
+  <aside id="notes" class="panel">
+    <div class="panel-head"><span>Notes</span><button id="btn-general" class="link">+ Note générale</button></div>
+    <div id="composer" hidden>
+      <div id="composer-where"></div>
+      <textarea id="composer-text" rows="3" placeholder="Qu'est-ce que tu veux ici ? (Entrée pour valider)"></textarea>
+      <div class="row"><button id="composer-cancel" class="ghost">Annuler</button><button id="composer-ok" class="primary">Ajouter la note</button></div>
+    </div>
+    <div id="notes-list"></div>
+  </aside>
+</main>
+
+<script src="util.js"></script>
+<script src="timeline.js"></script>
+<script src="notes.js"></script>
+<script src="first-edit.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

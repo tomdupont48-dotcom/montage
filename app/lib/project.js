@@ -6,7 +6,7 @@ const { montageDir, readJson, writeJson } = require('./store');
 const VIDEO = new Set(['.mov', '.mp4', '.m4v']);
 const IMAGE = new Set(['.jpg', '.jpeg', '.png', '.webp']);
 const SOUND = new Set(['.wav', '.mp3', '.m4a']);
-const SKIP = new Set(['node_modules', '.montage', '.git']);
+const SKIP = new Set(['node_modules', '.montage', '.git', 'frames']);
 const RENDER_DIRS = new Set(['output', 'out']);
 
 function scanProject(dir) {

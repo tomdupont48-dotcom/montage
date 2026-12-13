@@ -9,5 +9,10 @@
     "test": "node --test --test-concurrency=1 test/",
     "start": "electron .",
     "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.0"
   }
 }
