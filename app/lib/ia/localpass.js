@@ -119,6 +119,7 @@ async function localPass({ notes, tools, ctx, iaDir = lib.defaultIaDir(), ollama
   const prefs = lib.listPreferences(iaDir);
   for (const n of notes) {
     if (shouldStop()) break;
+    if (n.demandeClaude) { res.pourClaude.push(toClaude(n.id, 'Tom a demandé que Claude le fasse.')); continue; }
     if (n.forceClaude) { res.pourClaude.push(toClaude(n.id, "Tom n'était pas content du résultat : Claude reprend la note.")); continue; }
     const consigne = consigneOf(n);
     let vecteur = null;

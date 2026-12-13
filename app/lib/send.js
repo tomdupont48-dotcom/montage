@@ -250,7 +250,7 @@ function learnFromClaude(projectDir, result, { iaDir, tools, ctx, specAvant, spe
 // Une note refaite après un 👎 repart à zéro : nouveau résultat, nouveau verdict à donner.
 function clearCorrections(projectDir, todo) {
   for (const n of store.loadNotes(projectDir)) {
-    if (todo.some(t => t.id === n.id) && n.state === 'fait') store.updateNote(projectDir, n.id, { forceClaude: false, correction: null, verdict: null, verdictRaison: null });
+    if (todo.some(t => t.id === n.id) && n.state === 'fait') store.updateNote(projectDir, n.id, { forceClaude: false, demandeClaude: false, correction: null, verdict: null, verdictRaison: null });
   }
 }
 

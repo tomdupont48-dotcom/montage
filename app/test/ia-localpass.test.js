@@ -145,3 +145,9 @@ test('le message système contient sa mémoire et les goûts retenus par Claude'
     });
   } finally { delete process.env.MONTAGE_CLAUDE_MEMORY; }
 });
+
+test('note demandée à Claude depuis la conversation → passe chez Claude sans appel au modèle', () => withFake({ etat: 'fait', ops: [] }, async f => {
+  const r = await run(f, [note({ demandeClaude: true })]);
+  assert.strictEqual(r.pourClaude.length, 1); assert.match(r.pourClaude[0].raison, /demandé que Claude/);
+  assert.strictEqual(f.requests.filter(q => q.url === '/api/chat').length, 0);
+}));
