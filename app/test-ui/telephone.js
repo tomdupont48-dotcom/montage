@@ -149,8 +149,12 @@ const PORT = 47000 + Math.floor(Math.random() * 900);
 
     // Exporter depuis le téléphone : la vidéo entière est téléchargée, prête à enregistrer.
     await tel.click('#export');
-    await tel.waitForFunction(() => /Prête/.test(document.querySelector('#export-progress .up-text').textContent), null, { timeout: 30000 });
-    assert.ok(!(await tel.isHidden('#export-save')) || !(await tel.isHidden('#export-link')));
+    // Ici comme sur l'iPhone en http : pas de partage → lien de téléchargement direct (fichier entier, nommé).
+    await tel.waitForSelector('#export-link:not([hidden])', { timeout: 10000 });
+    const dl = await tel.evaluate(async () => { const r = await fetch(document.getElementById('export-link').href); return { cd: r.headers.get('content-disposition'), n: (await r.arrayBuffer()).byteLength }; });
+    assert.match(dl.cd, /attachment; filename\*=UTF-8''mon-short-tel%20v1\.mp4/);
+    assert.strictEqual(dl.n, fs.statSync(mp4).size);
+    assert.match(await tel.textContent('#export-hint'), /Fichiers/);
     await shot('tel-9-export');
     await tel.click('#export-cancel');
 

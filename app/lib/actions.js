@@ -62,7 +62,12 @@ function createActions({ userData, pc = {}, emit = () => {}, editsRoot = uploads
       const list = (files || []).filter(f => uploads.VIDEO.has(path.extname(String(f)).toLowerCase()));
       if (!list.length || list.length !== (files || []).length) throw new Error('Choisis une ou plusieurs vidéos (.mp4, .mov, .m4v).');
       const dir = uploads.createProject(editsRoot, nom);
-      for (const f of list) await fs.promises.copyFile(f, uploads.freePath(dir, uploads.cleanFilename(path.basename(f))), fs.constants.COPYFILE_EXCL);
+      try {
+        for (const f of list) await fs.promises.copyFile(f, uploads.freePath(dir, uploads.cleanFilename(path.basename(f))), fs.constants.COPYFILE_EXCL);
+      } catch (e) {
+        fs.rmSync(dir, { recursive: true, force: true });   // dossier tout neuf, il ne contient que nos copies
+        throw new Error(`La copie de tes vidéos n'a pas marché (${e.code || e.message}).`);
+      }
       remember(dir);
       return dir;
     },
@@ -72,7 +77,10 @@ function createActions({ userData, pc = {}, emit = () => {}, editsRoot = uploads
       if (!v) throw new Error('Cette version n’existe pas.');
       const dest = pc.saveFile ? await pc.saveFile(`${path.basename(dir)} v${v.n}.mp4`) : null;
       if (!dest) return null;
-      if (path.resolve(dest) !== path.resolve(v.file)) await fs.promises.copyFile(v.file, dest);
+      // Jamais dans un projet : on n'écrase ni un rush ni une version, même si on a confirmé « Remplacer ».
+      const dans = (f, d) => { const r = path.relative(path.resolve(d).toLowerCase(), path.resolve(f).toLowerCase()); return r && !r.startsWith('..') && !path.isAbsolute(r); };
+      if ([editsRoot, dir, ...recents().map(r => r.dir)].some(d => d && dans(dest, d))) throw new Error('Choisis un endroit hors des dossiers de projet (par exemple Vidéos ou le Bureau).');
+      await fs.promises.copyFile(v.file, dest);
       if (pc.showItemInFolder) pc.showItemInFolder(dest);
       return dest;
     },

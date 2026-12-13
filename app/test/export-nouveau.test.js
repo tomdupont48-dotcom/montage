@@ -46,3 +46,43 @@ test('ces deux actions restent réservées au PC', () => {
   const p = phoneActions({ _recentDirs: () => [] });
   for (const k of ['new-project', 'choose-videos', 'export-version']) assert.strictEqual(p[k], undefined);
 });
+
+test('export : jamais dans un projet (rush, version) même si on confirme « Remplacer »', async () => {
+  const dir = tmp(), root = tmp();
+  fs.mkdirSync(path.join(dir, 'output')); fs.writeFileSync(path.join(dir, 'output', 'r.mp4'), 'RENDU');
+  fs.writeFileSync(path.join(dir, 'IMG_1.MOV'), 'RUSH');
+  project.registerVersion(dir, path.join(dir, 'output', 'r.mp4'), []);
+  const autre = path.join(root, 'autre'); fs.mkdirSync(autre, { recursive: true }); fs.writeFileSync(path.join(autre, 'x.mp4'), 'AUTRE');
+  for (const cible of [path.join(dir, 'IMG_1.MOV'), path.join(dir, 'nouveau.mp4'), path.join(autre, 'x.mp4')]) {
+    const a = createActions({ userData: tmp(), editsRoot: root, pc: { saveFile: async () => cible } });
+    await assert.rejects(a['export-version'](dir, 1), /projet/);
+  }
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'IMG_1.MOV'), 'utf8'), 'RUSH');
+  assert.strictEqual(fs.readFileSync(path.join(autre, 'x.mp4'), 'utf8'), 'AUTRE');
+});
+
+test('nouveau montage : une copie ratée ne laisse pas de projet à moitié', async () => {
+  const src = tmp(), root = tmp();
+  fs.writeFileSync(path.join(src, 'a.mp4'), 'ok');
+  const a = createActions({ userData: tmp(), editsRoot: root });
+  await assert.rejects(a['new-project']('raté', [path.join(src, 'a.mp4'), path.join(src, 'absent.mp4')]));
+  assert.deepStrictEqual(fs.readdirSync(root), []);
+  assert.deepStrictEqual(a._recentDirs(), []);
+});
+
+test('téléphone : /f/?dl=1 propose le fichier en téléchargement (sans tout garder en mémoire)', async () => {
+  const http = require('node:http');
+  const { startRemote } = require('../lib/remote/server');
+  const appareils = require('../lib/remote/appareils');
+  const d = tmp(), file = path.join(d, 't.json'), vid = path.join(d, 'v1.mp4');
+  fs.writeFileSync(vid, 'VIDEO');
+  const srv = await startRemote({ port: 0, host: '127.0.0.1', actions: {}, appareilsFile: file, allowFile: p => p === vid, staticDir: d });
+  try {
+    const code = appareils.newCode(file);
+    const loc = await new Promise(r => http.get({ host: '127.0.0.1', port: srv.port, path: '/p/' + code }, res => { res.resume(); r(res.headers.location); }));
+    const t = /t=([\w-]+)/.exec(loc)[1];
+    const get = q => new Promise(r => http.get({ host: '127.0.0.1', port: srv.port, path: '/f/' + encodeURIComponent(vid) + q }, res => { res.resume(); r(res.headers); }));
+    assert.match((await get(`?t=${t}&dl=${encodeURIComponent('projet louvre v3.mp4')}`))['content-disposition'], /attachment; filename\*=UTF-8''projet%20louvre%20v3\.mp4/);
+    assert.strictEqual((await get(`?t=${t}`))['content-disposition'], undefined);
+  } finally { await srv.close(); }
+});
