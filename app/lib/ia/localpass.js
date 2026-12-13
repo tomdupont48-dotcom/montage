@@ -25,6 +25,10 @@ function transcript(ctx, from = 0, to = Infinity) {
   return lines.map(l => `[${f2(l.t)}] ${l.txt.join(' ')}`).join('\n');
 }
 
+function words(ctx, from, to) {
+  return ((ctx.timeline && ctx.timeline.words) || []).filter(w => w.end >= from && w.start <= to).map(w => `${f2(w.start)} ${w.text}`).join(' | ');
+}
+
 function around(ctx, t0, t1) {
   const S = ctx.spec, tl = ctx.timeline;
   if (!S || !tl) return '';
@@ -90,7 +94,8 @@ function userPrompt(n, ctx, mode) {
   } else {
     const t0 = n.start, t1 = n.end != null ? n.end : n.start;
     L.push(`Note de Tom ${n.end != null ? `de ${f2(t0)} à ${f2(t1)}` : `à ${f2(t0)}`} : ${consigneOf(n)}`);
-    L.push('', 'Mots prononcés autour :', transcript(ctx, t0 - 3, t1 + 3) || '(aucun)');
+    L.push(`Instant de la note : t = ${f2(t0)}${n.end != null ? `, jusqu'à a = ${f2(t1)}` : ''}. Utilise cet instant tel quel ; ne prends l'instant d'un mot que si Tom parle de ce mot précis.`);
+    L.push('', 'Mots prononcés autour (instant de chaque mot) :', words(ctx, t0 - 3, t1 + 3) || '(aucun)');
     const near = around(ctx, t0 - 2, t1 + 2);
     L.push('', 'Déjà dans la vidéo à cet endroit :', near || '(rien)');
   }
@@ -115,34 +120,44 @@ async function localPass({ notes, tools, ctx, iaDir = lib.defaultIaDir(), ollama
     if (o.embedModel) { const v = await ollama.embed(o.base, o.embedModel, [consigne]); vecteur = v && v[0]; }
     const examples = lib.similar(iaDir, { consigne, kind: ctx.kind, vecteur }, 6);
     const system = systemPrompt({ tools: kindTools, ctx, examples, prefs });
-    const user = userPrompt(n, ctx, mode);
-    const t0 = Date.now();
-    let r;
-    try {
-      r = await ollama.chatJson(o.base, { model: o.model, system, user, timeoutMs: o.timeoutMs });
-    } catch (e) {
-      const why = e.message === 'ia_timeout' ? "l'IA locale a mis trop de temps" : e.message === 'ia_json_invalide' ? "l'IA locale a donné une réponse illisible" : `l'IA locale n'a pas répondu (${e.message})`;
-      res.pourClaude.push(toClaude(n.id, why)); onLog(`IA locale, note ${n.id} : ${why}\n`); continue;
+    const user0 = userPrompt(n, ctx, mode);
+    let user = user0, r = null, conf = 0, ok = false;
+    for (let essai = 0; essai < 2 && !ok; essai++) {
+      const t0 = Date.now();
+      try {
+        r = await ollama.chatJson(o.base, { model: o.model, system, user, timeoutMs: o.timeoutMs });
+      } catch (e) {
+        const why = e.message === 'ia_timeout' ? "l'IA locale a mis trop de temps" : e.message === 'ia_json_invalide' ? "l'IA locale a donné une réponse illisible" : `l'IA locale n'a pas répondu (${e.message})`;
+        res.pourClaude.push(toClaude(n.id, why)); onLog(`IA locale, note ${n.id} : ${why}\n`); break;
+      }
+      onLog(`IA locale, note ${n.id} (${Math.round((Date.now() - t0) / 100) / 10} s) : ${JSON.stringify(r)}\n`);
+      if (!r || typeof r !== 'object' || !Array.isArray(r.ops) || !['fait', 'partiel', 'inconnu'].includes(r.etat)) {
+        res.pourClaude.push(toClaude(n.id, "l'IA locale a donné une réponse illisible")); break;
+      }
+      if (r.etat === 'inconnu') { res.pourClaude.push(toClaude(n.id, r.raison ? `l'IA locale ne sait pas : ${r.raison}` : "l'IA locale ne sait pas faire cette note")); break; }
+      conf = typeof r.confiance === 'number' ? r.confiance : 0;
+      if (conf < (o.seuil != null ? o.seuil : 0.6)) { res.pourClaude.push(toClaude(n.id, `l'IA locale n'est pas assez sûre d'elle (${Math.round(conf * 100)} %)`)); break; }
+      if (!r.ops.length) {
+        if (r.etat === 'partiel') res.pourClaude.push(toClaude(n.id, r.reste || 'à finir'));
+        else res.pourClaude.push(toClaude(n.id, "l'IA locale n'a proposé aucune opération"));
+        break;
+      }
+      const errs = [];
+      for (const op of r.ops) {
+        const t = op && kindTools.get(op.outil);
+        if (!t) { errs.push(`outil inconnu : ${op && op.outil}`); continue; }
+        errs.push(...validateOp(t, op, ctx));
+      }
+      if (!errs.length) { ok = true; break; }
+      if (essai === 0) {
+        // Une seconde chance : elle voit pourquoi sa réponse est refusée.
+        user = `${user0}\n\nTa réponse précédente a été refusée : ${errs.slice(0, 5).join(' ; ')}.\nCorrige-la et renvoie le JSON complet.`;
+        onLog(`IA locale, note ${n.id} : réponse refusée (${errs.slice(0, 3).join(' ; ')}), elle réessaie.\n`);
+        continue;
+      }
+      res.pourClaude.push(toClaude(n.id, `l'IA locale s'est trompée (${errs.slice(0, 3).join(' ; ')})`));
     }
-    onLog(`IA locale, note ${n.id} (${Math.round((Date.now() - t0) / 100) / 10} s) : ${JSON.stringify(r)}\n`);
-    if (!r || typeof r !== 'object' || !Array.isArray(r.ops) || !['fait', 'partiel', 'inconnu'].includes(r.etat)) {
-      res.pourClaude.push(toClaude(n.id, "l'IA locale a donné une réponse illisible")); continue;
-    }
-    if (r.etat === 'inconnu') { res.pourClaude.push(toClaude(n.id, r.raison ? `l'IA locale ne sait pas : ${r.raison}` : "l'IA locale ne sait pas faire cette note")); continue; }
-    const conf = typeof r.confiance === 'number' ? r.confiance : 0;
-    if (conf < (o.seuil != null ? o.seuil : 0.6)) { res.pourClaude.push(toClaude(n.id, `l'IA locale n'est pas assez sûre d'elle (${Math.round(conf * 100)} %)`)); continue; }
-    if (!r.ops.length) {
-      if (r.etat === 'partiel') res.pourClaude.push(toClaude(n.id, r.reste || 'à finir'));
-      else res.pourClaude.push(toClaude(n.id, "l'IA locale n'a proposé aucune opération"));
-      continue;
-    }
-    const errs = [];
-    for (const op of r.ops) {
-      const t = op && kindTools.get(op.outil);
-      if (!t) { errs.push(`outil inconnu : ${op && op.outil}`); continue; }
-      errs.push(...validateOp(t, op, ctx));
-    }
-    if (errs.length) { res.pourClaude.push(toClaude(n.id, `l'IA locale s'est trompée (${errs.slice(0, 3).join(' ; ')})`)); continue; }
+    if (!ok) continue;
     const partiel = r.etat === 'partiel';
     res.faites.push({ id: n.id, ops: r.ops, partiel, reste: partiel ? (r.reste || 'à finir') : null, confiance: conf,
       exemple: { consigne, contexte: { t: n.start, fin: n.end, mots: n.start != null ? transcript(ctx, n.start - 3, (n.end ?? n.start) + 3) : null }, vecteur } });

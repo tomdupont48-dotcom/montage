@@ -1,11 +1,11 @@
 module.exports = {
   name: 'gros_titre', kinds: ['short'],
-  description: "Grand texte simple (sans bloc) qui apparaît mot par mot, avec un mot mis en couleur. Pour une phrase forte, une accroche, une révélation.",
+  description: "Grand texte simple (sans bloc) qui apparaît mot par mot, avec un mot mis en couleur. Pour une phrase forte, une accroche, une révélation, un chiffre. texte = exactement ce qui s'écrit à l'écran (si Tom dit « écris X », texte = X). mot_fort = un mot de ce texte.",
   params: {
     t: { type: 'temps', required: true }, a: { type: 'temps' },
     texte: { type: 'string', max: 60, required: true }, mot_fort: { type: 'string', max: 30 },
     taille: { type: 'number', min: 50, max: 200, doc: 'défaut 96' },
-    y: { type: 'number', min: 0, max: 1920, doc: 'défaut 360' }, couleur: { type: 'string' },
+    y: { type: 'number', min: 0, max: 1920, doc: 'défaut 360' }, couleur: { type: 'string', doc: '#RRGGBB, couleur douce (facultatif)' },
   },
   before(ctx, p) { require('../../couleur-douce').adoucir(p); },
   check(p) {

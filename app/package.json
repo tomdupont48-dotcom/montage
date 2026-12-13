@@ -1,7 +1,7 @@
 {
   "name": "montage",
   "productName": "Montage",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Viser un moment de la vidéo, écrire une note, Claude fait la modif.",
   "main": "main.js",
   "private": true,

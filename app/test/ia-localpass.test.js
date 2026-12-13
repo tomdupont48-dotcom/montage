@@ -104,3 +104,27 @@ test('premier montage : la transcription entière est fournie', () => withFake({
     assert.match(user, /premier montage/i);
     assert.match(user, /abonne|question|Louvre/i);
   }));
+
+test('réponse refusée : une seconde chance avec les erreurs, puis Claude si toujours fausse', async () => {
+  let n = 0;
+  await withFake(req => (++n === 1 ? { etat: 'fait', ops: [{ outil: 'zoom', t: 3, force: 9 }], confiance: 0.9 } : { etat: 'fait', ops: [{ outil: 'zoom', t: 3, force: 1.2 }], confiance: 0.9 }), async f => {
+    const r = await run(f, [note()]);
+    assert.strictEqual(r.faites.length, 1);
+    const chats = f.requests.filter(q => /chat/.test(q.url));
+    assert.strictEqual(chats.length, 2);
+    assert.match(chats[1].body.messages.map(m => m.content).join('\n'), /refusée/);
+  });
+  await withFake({ etat: 'fait', ops: [{ outil: 'zoom', t: 3, force: 9 }], confiance: 0.9 }, async f => {
+    const r = await run(f, [note()]);
+    assert.strictEqual(r.faites.length, 0); assert.strictEqual(r.pourClaude.length, 1);
+    assert.strictEqual(f.requests.filter(q => /chat/.test(q.url)).length, 2);
+  });
+});
+
+test('note à un instant : chaque mot proche avec son instant, et l’instant de la note à garder tel quel', () => withFake(
+  { etat: 'fait', ops: [{ outil: 'zoom', t: 3, force: 1.2 }], confiance: 0.9 }, async f => {
+    await run(f, [note({ start: 4 })]);
+    const user = f.requests.find(q => /chat/.test(q.url)).body.messages[1].content;
+    assert.match(user, /4,14 voleurs|4\.14 voleurs/);
+    assert.match(user, /t = 4(,|\.)00/);
+  }));

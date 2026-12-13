@@ -163,3 +163,12 @@ test('couleurs vives adoucies : le jaune vif ne passe jamais tel quel (goût de 
   assert.strictEqual(douce('blue'), 'blue');
   assert.strictEqual(douce('#8FA89A'), '#8FA89A');
 });
+
+test('compteur : un nombre qui déborderait de l’écran ou une unité devant est refusé (elle réessaie)', () => {
+  const { loadTools, validateOp } = require('../lib/ia/registry');
+  const { tools } = loadTools([require('node:path').join(__dirname, '../lib/ia/tools/short')]);
+  const c = tools.get('compteur'), ctx = { duration: 30, timeline: null };
+  assert.ok(validateOp(c, { outil: 'compteur', t: 2, valeur: 88000000, prefixe: 'M€', taille: 180 }, ctx).length);
+  assert.ok(validateOp(c, { outil: 'compteur', t: 2, valeur: 88000000, taille: 180 }, ctx).some(e => /trop large/.test(e)));
+  assert.deepStrictEqual(validateOp(c, { outil: 'compteur', t: 2, valeur: 88, suffixe: ' M€' }, ctx), []);
+});
