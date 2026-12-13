@@ -119,3 +119,31 @@ test('deux envois du même morceau en même temps : l’ancien est coupé, le fi
   await new Promise(r => setTimeout(r, 50));
   assert.strictEqual(fs.readFileSync(U.finish(id), 'utf8'), 'BBBBBBBBBB');
 });
+
+test('envoi direct par le Wi-Fi : /ping et autorisation croisée sur /up/ seulement', async () => {
+  const { startRemote } = require('../lib/remote/server');
+  const d = tmp();
+  const srv = await startRemote({ port: 0, host: '127.0.0.1', actions: {}, appareilsFile: path.join(d, 't.json'), allowFile: () => false, staticDir: d, uploads: up.createUploads(tmp()) });
+  const ask = (method, p, headers = {}) => new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port: srv.port, method, path: p, headers }, res => { let s = ''; res.on('data', c => { s += c; }); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: s })); });
+    r.on('error', reject); r.end();
+  });
+  try {
+    const ping = await ask('GET', '/ping', { origin: 'http://100.1.2.3:47800' });
+    assert.strictEqual(ping.status, 200); assert.strictEqual(ping.body, 'montage');
+    assert.strictEqual(ping.headers['access-control-allow-origin'], '*');
+    const pre = await ask('OPTIONS', '/up/abc', { origin: 'http://100.1.2.3:47800', 'access-control-request-method': 'PUT', 'access-control-request-headers': 'authorization,x-offset' });
+    assert.strictEqual(pre.status, 204);
+    assert.match(pre.headers['access-control-allow-headers'], /authorization/i);
+    assert.match(pre.headers['access-control-allow-methods'], /PUT/);
+    const put = await ask('PUT', '/up/abc', { origin: 'http://100.1.2.3:47800' });
+    assert.strictEqual(put.status, 401); assert.strictEqual(put.headers['access-control-allow-origin'], '*');
+    assert.strictEqual((await ask('OPTIONS', '/api/list-recents', { origin: 'http://x' })).headers['access-control-allow-origin'], undefined);
+  } finally { await srv.close(); }
+});
+
+test('le téléphone connaît les adresses Wi-Fi du PC', () => {
+  const { phoneActions } = require('../lib/remote/telephone');
+  const a = phoneActions({ _recentDirs: () => [] }, { lan: () => [{ ip: '192.168.1.152', port: 47800 }] });
+  assert.deepStrictEqual(a['adresses-wifi'](), [{ ip: '192.168.1.152', port: 47800 }]);
+});

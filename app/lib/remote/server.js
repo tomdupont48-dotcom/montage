@@ -46,6 +46,15 @@ function startRemote({ port = 47800, host = '0.0.0.0', actions, appareilsFile, a
   function handle(req, res) {
     const u = new URL(req.url, 'http://x');
     const p = u.pathname;
+    // Envoi direct par le Wi-Fi : la page (ouverte par Tailscale) envoie les morceaux à l'adresse Wi-Fi du PC.
+    // Autorisation croisée seulement pour /ping et /up/ ; le jeton reste exigé pour /up/.
+    const croise = p === '/ping' || p.startsWith('/up/');
+    if (croise) res.setHeader('access-control-allow-origin', '*');
+    if (croise && req.method === 'OPTIONS') {
+      res.writeHead(204, { 'access-control-allow-methods': 'PUT, GET', 'access-control-allow-headers': 'authorization, x-offset, content-type', 'access-control-max-age': '600' });
+      return res.end();
+    }
+    if (p === '/ping') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }); return res.end('montage'); }
     if (p.startsWith('/p/')) {
       const token = appareils.pair(appareilsFile, decodeURIComponent(p.slice(3)), /iPhone/.test(req.headers['user-agent'] || '') ? 'iPhone' : 'Téléphone');
       if (!token) return page(res, 410, 'Ce lien a déjà servi ou a expiré.<br><br>Sur le PC, dans Montage, bouton <b>Téléphone</b> → <b>Nouveau QR code</b>, puis scanne-le.');
