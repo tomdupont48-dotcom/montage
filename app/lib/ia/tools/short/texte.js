@@ -10,6 +10,7 @@ module.exports = {
     fond: { type: 'string', doc: 'couleur #RRGGBB, ou blue / pop / ink' }, couleur: { type: 'string', doc: '#RRGGBB' },
     majuscules: { type: 'boolean' },
   },
+  before(ctx, p) { require('../../couleur-douce').adoucir(p); },
   check(p) {
     const e = [];
     if (p.a != null && p.a <= p.t) e.push('a doit être après t');

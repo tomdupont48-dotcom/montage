@@ -7,6 +7,7 @@ module.exports = {
     taille: { type: 'number', min: 50, max: 200, doc: 'défaut 96' },
     y: { type: 'number', min: 0, max: 1920, doc: 'défaut 360' }, couleur: { type: 'string' },
   },
+  before(ctx, p) { require('../../couleur-douce').adoucir(p); },
   check(p) {
     const e = [];
     if (p.a != null && p.a <= p.t) e.push('a doit être après t');

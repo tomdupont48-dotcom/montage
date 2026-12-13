@@ -6,6 +6,7 @@ module.exports = {
     taille: { type: 'number', min: 30, max: 120 }, couleur: { type: 'string' }, couleur_fort: { type: 'string' },
     y: { type: 'number', min: 200, max: 1800 }, mots_max: { type: 'number', min: 1, max: 6 },
   },
+  before(ctx, p) { require('../../couleur-douce').adoucir(p); },
   check(p) {
     const e = [];
     if (['taille', 'couleur', 'couleur_fort', 'y', 'mots_max'].every(k => p[k] == null)) e.push('rien à régler');

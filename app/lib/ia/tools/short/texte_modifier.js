@@ -7,6 +7,7 @@ module.exports = {
     taille: { type: 'number', min: 30, max: 220 }, fond: { type: 'string' }, couleur: { type: 'string' },
     x: { type: 'number', min: 0, max: 1080 }, y: { type: 'number', min: 0, max: 1920 },
   },
+  before(ctx, p) { require('../../couleur-douce').adoucir(p); },
   check(p) {
     const e = [];
     if (['texte', 'taille', 'fond', 'couleur', 'x', 'y'].every(k => p[k] == null)) e.push('rien à modifier');

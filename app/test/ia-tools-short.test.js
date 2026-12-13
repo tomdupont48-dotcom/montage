@@ -149,3 +149,17 @@ test('sous-titres : corriger sans doublon, valoriser, masquer, régler', () => {
   assert.strictEqual(S.captions.size, 64);
   assert.ok(errs({ outil: 'sous_titres_reglages', couleur: 'jaune' }).length);
 });
+
+test('couleurs vives adoucies : le jaune vif ne passe jamais tel quel (goût de Tom)', () => {
+  const { douce, saturation } = require('../lib/ia/couleur-douce');
+  const { loadTools } = require('../lib/ia/registry');
+  const { tools } = loadTools([require('node:path').join(__dirname, '../lib/ia/tools/short')]);
+  for (const name of ['gros_titre', 'texte', 'texte_modifier', 'sous_titres_reglages']) {
+    const p = { couleur: '#FFD700', couleur_fort: '#FFFF00', fond: '#FF0000' };
+    tools.get(name).before({}, p);
+    for (const k of ['couleur', 'couleur_fort', 'fond']) if (tools.get(name).params[k]) assert.ok(saturation(p[k]) <= 0.45, `${name}.${k} = ${p[k]}`);
+  }
+  assert.strictEqual(douce('#FFFFFF'), '#FFFFFF');
+  assert.strictEqual(douce('blue'), 'blue');
+  assert.strictEqual(douce('#8FA89A'), '#8FA89A');
+});
