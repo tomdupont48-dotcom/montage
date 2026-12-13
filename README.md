@@ -7,7 +7,7 @@ Une appli Windows pour viser un moment précis de la vidéo, y écrire ce que tu
 1. **Claude Code** (pour que Claude prenne le relais) : dans PowerShell,
    `irm https://claude.ai/install.ps1 | iex`, puis tape `claude` une fois pour te connecter, et quitte avec `/exit`.
 2. **L'IA locale** : Ollama (`winget install Ollama.Ollama`) et ses modèles `qwen3:8b` et `nomic-embed-text` (le panneau « IA locale » de l'appli propose de les télécharger). Déjà installés sur ce PC.
-3. **L'appli** : double-clique sur `app\dist\Montage Setup 0.5.1.exe`.
+3. **L'appli** : double-clique sur `app\dist\Montage Setup 0.5.2.exe`.
    Windows dit « éditeur inconnu » (l'appli n'est pas signée) : « Informations complémentaires » → « Exécuter quand même ».
    Une icône **Montage** apparaît sur le Bureau.
 
