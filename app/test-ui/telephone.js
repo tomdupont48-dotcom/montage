@@ -132,8 +132,14 @@ const PORT = 47000 + Math.floor(Math.random() * 900);
     await tel.fill('#new-name', 'Mon short tél');
     await tel.fill('#new-ask', 'short dynamique avec les deux vidéos');
     await shot('tel-7-nouveau');
+    // 1er essai : la 2e vidéo échoue → « Réessayer » reprend le même projet sans renvoyer la 1re.
+    await tel.evaluate(() => { window.alert = m => console.log('ALERTE ' + m); let n = 0; const f = window.fetch;
+      window.fetch = (u, o) => (String(u).startsWith('/api/upload-begin') && ++n === 2) ? Promise.resolve(new Response(JSON.stringify({ ok: false, error: 'panne de test' }), { status: 200 })) : f(u, o); });
+    await tel.click('#new-go');
+    await tel.waitForFunction(() => document.getElementById('new-go').textContent === 'Réessayer', null, { timeout: 30000 });
     await tel.click('#new-go');
     await tel.waitForSelector('#editor:not([hidden])', { timeout: 60000 });
+    assert.deepStrictEqual(fs.readdirSync(path.join(tmp, 'edits')), ['mon-short-tel']);
     const nouveau = path.join(tmp, 'edits', 'mon-short-tel');
     assert.deepStrictEqual(fs.readdirSync(nouveau).filter(f => f.endsWith('.mp4')).length, 2);
     await tel.waitForFunction(() => document.querySelectorAll('#versions option').length >= 1, null, { timeout: 90000 }).catch(async e => { await shot('tel-8-ECHEC'); console.error('ETAT', errors, await tel.textContent('#status'), await tel.textContent('#notes-list'), await tel.textContent('#first-text'), fs.readdirSync(nouveau, { recursive: true })); throw e; });

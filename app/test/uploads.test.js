@@ -102,3 +102,20 @@ test('route PUT /up/<id> : morceaux, position, jeton', async () => {
     assert.strictEqual((await put('inconnu', 0, Buffer.from('x'), t)).status, 404);
   } finally { await srv.close(); }
 });
+
+test('deux envois du même morceau en même temps : l’ancien est coupé, le fichier reste juste', async () => {
+  const { PassThrough } = require('node:stream');
+  const U = up.createUploads(tmp()), dest = tmp();
+  const { id } = U.begin({ filename: 'r.mp4', size: 10, dest });
+  const lent = new PassThrough();
+  const p1 = U.append(id, 0, lent);
+  lent.write(Buffer.from('AAAAA'));          // le vieil envoi reste à moitié ouvert (réseau changé)
+  await new Promise(r => setTimeout(r, 50));
+  assert.throws(() => U.finish(id), /incomplet|cours/);
+  const p2 = U.append(id, 0, body(Buffer.from('BBBBBBBBBB')));
+  await assert.rejects(p1);
+  assert.strictEqual(await p2, 10);
+  lent.end(Buffer.from('AAAAA'));
+  await new Promise(r => setTimeout(r, 50));
+  assert.strictEqual(fs.readFileSync(U.finish(id), 'utf8'), 'BBBBBBBBBB');
+});

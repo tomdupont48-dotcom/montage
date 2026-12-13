@@ -139,11 +139,13 @@ function progressUi(box) {
 
 // Nouveau montage
 const pad = n => String(n).padStart(2, '0');
+let envoi = null;   // projet créé et vidéos déjà arrivées : « Réessayer » reprend là
 $('new-btn').addEventListener('click', () => {
   const d = new Date();
   $('new-name').value = `short ${pad(d.getDate())}-${pad(d.getMonth() + 1)}`;
   $('new-ask').value = ''; $('new-files').value = ''; $('new-picked').textContent = '';
   $('new-progress').hidden = true; $('new-go').disabled = true; $('new-go').textContent = 'Envoyer et lancer';
+  envoi = null;
   show('new');
 });
 $('new-back').addEventListener('click', () => { if ($('new-go').dataset.busy) return; showProjects(); });
@@ -152,6 +154,7 @@ $('new-files').addEventListener('change', () => {
   const f = [...$('new-files').files];
   $('new-picked').textContent = f.map(x => `🎬 ${x.name} · ${mo(x.size)}`).join('\n');
   $('new-go').disabled = !f.length;
+  if (envoi) envoi.faites = new Set();   // autres vidéos choisies : on les envoie toutes (même projet)
 });
 $('new-go').addEventListener('click', async () => {
   const files = [...$('new-files').files];
@@ -159,11 +162,17 @@ $('new-go').addEventListener('click', async () => {
   const btn = $('new-go'); btn.disabled = true; btn.dataset.busy = '1'; btn.textContent = 'Envoi en cours…';
   const ui = progressUi($('new-progress'));
   try {
-    const dir = await api('create-project', $('new-name').value.trim() || 'montage');
-    for (const [i, f] of files.entries()) await uploadFile(f, dir, 'projet', ui(files.length > 1 ? `Vidéo ${i + 1}/${files.length}` : 'Envoi'));
+    if (!envoi) envoi = { dir: await api('create-project', $('new-name').value.trim() || 'montage'), faites: new Set() };
+    const dir = envoi.dir;
+    for (const [i, f] of files.entries()) {
+      if (envoi.faites.has(i)) continue;
+      await uploadFile(f, dir, 'projet', ui(files.length > 1 ? `Vidéo ${i + 1}/${files.length}` : 'Envoi'));
+      envoi.faites.add(i);
+    }
     const text = $('new-ask').value.trim();
     if (text) await api('add-note', dir, { version: null, start: null, end: null, text });
     $('new-progress').querySelector('.up-text').textContent = 'Envoyé ! Je lance le montage…';
+    envoi = null;
     await openProject(dir);
     await startJob();
     showFirst();

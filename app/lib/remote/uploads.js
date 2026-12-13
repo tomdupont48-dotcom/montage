@@ -49,6 +49,7 @@ function createUploads(staging) {
   const err = (msg, code, extra = {}) => Object.assign(new Error(msg), { code }, extra);
 
   function begin({ filename, size: total, dest }) {
+    menage();
     const name = cleanFilename(filename);
     if (!VIDEO.has(path.extname(name).toLowerCase())) throw err("Ce n'est pas une vidéo.", 400);
     if (!(Number(total) > 0 && Number(total) <= MAX)) throw err('Taille de fichier invalide.', 400);
@@ -64,7 +65,18 @@ function createUploads(staging) {
     return { offset: size(id), size: m.size };
   }
 
-  function append(id, offset, readable) {
+  // Un seul envoi à la fois par fichier : un nouveau morceau (le téléphone a changé de réseau) coupe l'ancien,
+  // qui est d'abord remis à sa position de départ, puis seulement on vérifie la position.
+  const active = new Map();
+  async function append(id, offset, readable) {
+    while (active.has(id)) { const a = active.get(id); a.abort(); await a.done; }
+    let release;
+    const slot = { abort: () => {}, done: new Promise(r => { release = r; }) };
+    active.set(id, slot);
+    try { return await appendOne(id, offset, readable, slot); }
+    finally { if (active.get(id) === slot) active.delete(id); release(); }
+  }
+  function appendOne(id, offset, readable, slot) {
     return new Promise((resolve, reject) => {
       const m = meta(id);
       if (!m) { readable.resume(); return reject(err('Envoi inconnu.', 404)); }
@@ -72,14 +84,20 @@ function createUploads(staging) {
       if (Number(offset) !== cur) { readable.resume(); return reject(err('Mauvaise position.', 409, { offset: cur })); }
       let written = 0, failed = false;
       const out = fs.createWriteStream(part(id), { flags: 'a' });
-      const fail = e => { if (failed) return; failed = true; readable.unpipe(out); out.destroy(); readable.resume();
-        try { fs.truncateSync(part(id), cur); } catch {} reject(e); };
+      const fail = e => {
+        if (failed) return; failed = true;
+        readable.unpipe(out); readable.resume(); if (readable.destroy) readable.destroy();
+        // On coupe ce qui a été écrit à moitié, une fois le fichier vraiment fermé.
+        out.once('close', () => { try { fs.truncateSync(part(id), cur); } catch {} reject(e); });
+        out.destroy();
+      };
+      slot.abort = () => fail(err('Remplacé par un envoi plus récent.', 409, { offset: cur }));
       readable.on('data', c => {
         written += c.length;
         if (cur + written > m.size) fail(err('Envoi trop long : plus d’octets que prévu.', 400));
         else if (written > MAX_CHUNK) fail(err('Morceau trop gros.', 400));
       });
-      readable.on('error', fail);
+      readable.on('error', () => fail(err('Envoi coupé.', 499)));
       readable.on('aborted', () => fail(err('Envoi coupé.', 499)));
       out.on('error', fail);
       out.on('finish', () => { if (!failed) resolve(size(id)); });
@@ -90,6 +108,7 @@ function createUploads(staging) {
   function finish(id) {
     const m = meta(id);
     if (!m) throw err('Envoi inconnu.', 404);
+    if (active.has(id)) throw err('Envoi encore en cours.', 409, { offset: size(id) });
     if (size(id) !== m.size) throw err('Envoi incomplet.', 409, { offset: size(id) });
     fs.mkdirSync(m.dest, { recursive: true });
     const target = freePath(m.dest, m.filename);
@@ -100,12 +119,15 @@ function createUploads(staging) {
   }
 
   // Envois abandonnés depuis plus de 3 jours : on fait le ménage.
-  try {
-    for (const f of fs.readdirSync(staging)) {
-      const p = path.join(staging, f);
-      if (Date.now() - fs.statSync(p).mtimeMs > 3 * 86400000) fs.rmSync(p, { force: true });
-    }
-  } catch {}
+  function menage() {
+    try {
+      for (const f of fs.readdirSync(staging)) {
+        const p = path.join(staging, f);
+        if (!active.has(f.split('.')[0]) && Date.now() - fs.statSync(p).mtimeMs > 3 * 86400000) fs.rmSync(p, { force: true });
+      }
+    } catch {}
+  }
+  menage();
 
   return { begin, status, append, finish };
 }
