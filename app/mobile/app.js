@@ -376,8 +376,52 @@ function renderNotes() {
   }
 }
 
+// ---------- exporter la version affichée ----------
+let exportAbort = null, exportFile = null;
+function exportUi(done, total, text) {
+  const box = $('export-progress');
+  box.querySelector('.up-text').textContent = text || `Téléchargement : ${mo(done)} / ${mo(total)} (${Math.floor(100 * done / (total || 1))} %)`;
+  box.querySelector('.bar').style.width = (100 * done / (total || 1)) + '%';
+}
+$('export').addEventListener('click', async () => {
+  if (!current) return;
+  player.pause();
+  const v = current, name = `${project.name} v${v.n}.mp4`;
+  $('export-title').replaceChildren(el('b', {}, `Exporter la v${v.n}`));
+  $('export-save').hidden = true; $('export-link').hidden = true; exportFile = null;
+  $('export-sheet').hidden = false;
+  exportUi(0, 1, 'Préparation…');
+  exportAbort = new AbortController();
+  try {
+    const r = await fetch(media(v.url), { signal: exportAbort.signal });
+    if (r.status === 401) { show('unpaired'); throw new Error('appareil_inconnu'); }
+    if (!r.ok) throw new Error('erreur ' + r.status);
+    const total = Number(r.headers.get('content-length')) || 0, parts = [];
+    let done = 0;
+    const reader = r.body.getReader();
+    for (;;) { const { done: fin, value } = await reader.read(); if (fin) break; parts.push(value); done += value.length; exportUi(done, total); }
+    exportFile = new File(parts, name, { type: 'video/mp4' });
+    exportUi(1, 1, `Prête : ${mo(exportFile.size)}`);
+    if (navigator.canShare && navigator.canShare({ files: [exportFile] })) $('export-save').hidden = false;
+    else { const a = $('export-link'); a.href = URL.createObjectURL(exportFile); a.download = name; a.hidden = false; }
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    exportUi(0, 1, e.message === 'appareil_inconnu' ? '' : "Le téléchargement n'a pas marché : " + e.message);
+  }
+});
+$('export-save').addEventListener('click', async () => {
+  try { await navigator.share({ files: [exportFile] }); }
+  catch (e) { if (e.name !== 'AbortError') alert("Impossible d'ouvrir le menu d'enregistrement : " + e.message); }
+});
+$('export-cancel').addEventListener('click', () => {
+  if (exportAbort) exportAbort.abort();
+  const a = $('export-link'); if (a.href) URL.revokeObjectURL(a.href);
+  exportFile = null; $('export-sheet').hidden = true;
+});
+
 // ---------- envoyer / arrêter ----------
 function refreshBar() {
+  $('export').hidden = !current;
   const todo = project.notes.filter(n => n.state === 'a_faire').length;
   $('send').textContent = todo ? `Envoyer (${todo})` : 'Envoyer';
   $('send').disabled = running || !todo || !current;

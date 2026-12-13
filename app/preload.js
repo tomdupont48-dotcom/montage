@@ -2,6 +2,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 const inv = (ch, ...a) => ipcRenderer.invoke(ch, ...a);
 contextBridge.exposeInMainWorld('montage', {
   chooseFolder: () => inv('choose-folder'),
+  chooseVideos: () => inv('choose-videos'),
+  newProject: (nom, files) => inv('new-project', nom, files),
+  exportVersion: (dir, n) => inv('export-version', dir, n),
   lastProject: () => inv('last-project'),
   openProject: dir => inv('open-project', dir),
   chooseRender: (dir, file) => inv('choose-render', dir, file),

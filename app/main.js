@@ -46,6 +46,8 @@ function registerIpc() {
     userData: app.getPath('userData'), emit,
     pc: {
       chooseFolder: async () => { const r = await dialog.showOpenDialog(win, { title: 'Choisir le dossier du projet', properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
+      chooseVideos: async () => { const r = await dialog.showOpenDialog(win, { title: 'Choisir les vidéos du nouveau montage', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Vidéos', extensions: ['mp4', 'mov', 'm4v', 'MP4', 'MOV'] }] }); return r.canceled ? null : r.filePaths; },
+      saveFile: async def => { const r = await dialog.showSaveDialog(win, { title: 'Exporter la vidéo', defaultPath: path.join(app.getPath('videos'), def), filters: [{ name: 'Vidéo MP4', extensions: ['mp4'] }] }); return r.canceled ? null : r.filePath; },
       openPath: p => shell.openPath(p), showItemInFolder: p => shell.showItemInFolder(p),
     },
   });

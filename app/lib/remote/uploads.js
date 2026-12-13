@@ -132,4 +132,6 @@ function createUploads(staging) {
   return { begin, status, append, finish };
 }
 
-module.exports = { createUploads, createProject, cleanFilename, VIDEO };
+const EDITS_ROOT = process.env.MONTAGE_EDITS_ROOT || 'C:\\Users\\FlowUP\\Desktop\\video tiktok\\video-agent\\edits';
+
+module.exports = { createUploads, createProject, cleanFilename, freePath, VIDEO, EDITS_ROOT };

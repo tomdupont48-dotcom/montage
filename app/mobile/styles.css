@@ -88,3 +88,7 @@ select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid 
 .tools { gap: 6px; }
 .tools button { white-space: nowrap; padding: 8px 10px; }
 .tools #time { font-size: 13px; }
+
+.btn-link { text-decoration: none; padding: 10px 14px; border-radius: 12px; display: inline-block; }
+#export-sheet .upload { margin: 10px 0; }
+#export { padding: 8px 10px; white-space: nowrap; }
