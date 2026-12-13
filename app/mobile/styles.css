@@ -70,3 +70,21 @@ select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid 
 .sheet { position: fixed; inset: 0; background: rgba(45,43,40,.35); display: flex; align-items: flex-end; z-index: 10; }
 .sheet[hidden] { display: none; }
 .sheet-card { width: 100%; background: var(--panel); border-radius: 16px 16px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+
+.form { padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 8px; overflow: auto; flex: 1; }
+.form label { font-weight: 600; margin-top: 10px; }
+.form input[type=text], .form textarea, #first textarea { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; width: 100%; box-sizing: border-box; }
+.wide { width: 100%; padding: 12px; }
+.upload { margin: 8px 16px; }
+.form .upload { margin: 8px 0; }
+.up-text { font-size: 14px; margin-bottom: 6px; }
+.progress { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.progress .bar { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+#first { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 18px; background: var(--bg); color: var(--ink); }
+#first[hidden] { display: none; }
+#first p { margin: 0; }
+#video-wrap { position: relative; }
+#new-picked { white-space: pre-line; }
+.tools { gap: 6px; }
+.tools button { white-space: nowrap; padding: 8px 10px; }
+.tools #time { font-size: 13px; }

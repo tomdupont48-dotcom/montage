@@ -35,7 +35,7 @@ function sendFile(req, res, p) {
   fs.createReadStream(p).pipe(res);
 }
 
-function startRemote({ port = 47800, host = '0.0.0.0', actions, appareilsFile, allowFile, staticDir }) {
+function startRemote({ port = 47800, host = '0.0.0.0', actions, appareilsFile, allowFile, staticDir, uploads }) {
   const clients = new Set();
   const tokenOf = (req, u) => { const a = /^Bearer (.+)$/.exec(req.headers.authorization || ''); return a ? a[1] : u.searchParams.get('t'); };
 
@@ -51,8 +51,15 @@ function startRemote({ port = 47800, host = '0.0.0.0', actions, appareilsFile, a
       if (!token) return page(res, 410, 'Ce lien a déjà servi ou a expiré.<br><br>Sur le PC, dans Montage, bouton <b>Téléphone</b> → <b>Nouveau QR code</b>, puis scanne-le.');
       res.writeHead(302, { location: '/?t=' + token }); return res.end();
     }
-    if (p.startsWith('/api/') || p === '/events' || p.startsWith('/f/')) {
+    if (p.startsWith('/api/') || p === '/events' || p.startsWith('/f/') || p.startsWith('/up/')) {
       if (!appareils.check(appareilsFile, tokenOf(req, u))) { res.writeHead(401, { 'content-type': 'application/json' }); return res.end('{"ok":false,"error":"appareil_inconnu"}'); }
+    }
+    if (p.startsWith('/up/') && req.method === 'PUT' && uploads) {
+      const json = (code, o) => { if (!res.headersSent) res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+      uploads.append(p.slice(4), req.headers['x-offset'], req)
+        .then(offset => json(200, { offset }))
+        .catch(e => json(typeof e.code === 'number' && e.code >= 400 && e.code < 600 ? e.code : 500, e.code === 409 ? { offset: e.offset } : { error: e.message }));
+      return;
     }
     if (p.startsWith('/api/') && req.method === 'POST') {
       const name = p.slice(5);

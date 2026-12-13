@@ -20,7 +20,7 @@ process.stdin.on('end', () => {
     fs.writeFileSync(path.join(proj, '.montage', 'result.json'), JSON.stringify({ render: null, notes: notes.map(n => ({ id: n.id, state: 'question', question: 'Lequel ?' })) }));
     process.exit(0);
   }
-  if (mode === 'recette') {
+  if (mode === 'recette' && fs.existsSync(path.join(proj, 'assets', 'timeline.json'))) {   // premier montage (pas de timeline) : rendu simple plus bas
     // Ajoute un zoom 1.2 à l'instant de chaque note dans spec.js, et rend la recette (juste ou fausse).
     const tl = JSON.parse(fs.readFileSync(path.join(proj, 'assets', 'timeline.json'), 'utf8'));
     const toSrc = t => { for (const [s0, s1, o0] of tl.keeps) { const o1 = o0 + (s1 - s0) / tl.speed; if (t >= o0 && t <= o1) return s0 + (t - o0) * tl.speed; } return null; };

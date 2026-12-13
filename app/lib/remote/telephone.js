@@ -2,6 +2,7 @@
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createUploads, createProject } = require('./uploads');
 const appareils = require('./appareils');
 const { startRemote } = require('./server');
 
@@ -29,7 +30,9 @@ function inside(file, dirs) {
 }
 
 // Ce que le téléphone a le droit de faire : une liste fermée, toujours sur un projet récent.
-function phoneActions(actions) {
+const EDITS_ROOT = process.env.MONTAGE_EDITS_ROOT || 'C:\\Users\\FlowUP\\Desktop\\video tiktok\\video-agent\\edits';
+
+function phoneActions(actions, { editsRoot, uploads } = {}) {
   const recent = dir => { if (!actions._recentDirs().some(d => path.resolve(d) === path.resolve(String(dir)))) throw new Error("Ce projet n'est pas dans les projets récents du PC."); return dir; };
   const fichier = (dir, f) => { if (!inside(f, [dir])) throw new Error('Ce fichier ne fait pas partie du projet.'); return f; };
   const d = name => (dir, ...a) => actions[name](recent(dir), ...a);
@@ -47,18 +50,27 @@ function phoneActions(actions) {
     'ia-chat-history': d('ia-chat-history'),
     'ia-chat-claude': d('ia-chat-claude'),
     'ia-memoire-list': () => actions['ia-memoire-list'](),
+    // Vidéos envoyées depuis le téléphone
+    'create-project': nom => { const dir = createProject(editsRoot, nom); actions._remember(dir); return dir; },
+    'upload-begin': ({ dir, filename, size, mode } = {}) => {
+      recent(dir);
+      return uploads.begin({ filename, size, dest: mode === 'ajout' ? path.join(dir, 'rushes') : dir });
+    },
+    'upload-status': id => uploads.status(id),
+    'upload-finish': id => uploads.finish(id),
   };
 }
 
 function register({ ipcMain, actions, userData, setRemote }) {
   const file = path.join(userData, 'telephone.json');
+  const uploads = createUploads(path.join(userData, 'envois'));
   let remote = null, error = null;
   const settings = () => ({ actif: false, ...(actions._state().telephone || {}) });
 
   async function start() {
     if (remote) return;
     try {
-      remote = await startRemote({ port: PORT, actions: phoneActions(actions), appareilsFile: file, allowFile: p => inside(p, actions._recentDirs()), staticDir: path.join(__dirname, '..', '..', 'mobile') });
+      remote = await startRemote({ port: PORT, actions: phoneActions(actions, { editsRoot: EDITS_ROOT, uploads }), uploads, appareilsFile: file, allowFile: p => inside(p, actions._recentDirs()), staticDir: path.join(__dirname, '..', '..', 'mobile') });
       error = null;
     } catch (e) { remote = null; error = e.message; }
     setRemote(remote, error);
