@@ -32,7 +32,7 @@ function inside(file, dirs) {
 // Ce que le téléphone a le droit de faire : une liste fermée, toujours sur un projet récent.
 const EDITS_ROOT = process.env.MONTAGE_EDITS_ROOT || 'C:\\Users\\FlowUP\\Desktop\\video tiktok\\video-agent\\edits';
 
-function phoneActions(actions, { editsRoot, uploads } = {}) {
+function phoneActions(actions, { editsRoot, uploads, lan = () => [] } = {}) {
   const recent = dir => { if (!actions._recentDirs().some(d => path.resolve(d) === path.resolve(String(dir)))) throw new Error("Ce projet n'est pas dans les projets récents du PC."); return dir; };
   const fichier = (dir, f) => { if (!inside(f, [dir])) throw new Error('Ce fichier ne fait pas partie du projet.'); return f; };
   const d = name => (dir, ...a) => actions[name](recent(dir), ...a);
@@ -57,6 +57,7 @@ function phoneActions(actions, { editsRoot, uploads } = {}) {
       return uploads.begin({ filename, size, dest: mode === 'ajout' ? path.join(dir, 'rushes') : dir });
     },
     'upload-status': id => uploads.status(id),
+    'adresses-wifi': () => lan(),
     'upload-finish': id => uploads.finish(id),
   };
 }
@@ -70,7 +71,7 @@ function register({ ipcMain, actions, userData, setRemote }) {
   async function start() {
     if (remote) return;
     try {
-      remote = await startRemote({ port: PORT, actions: phoneActions(actions, { editsRoot: EDITS_ROOT, uploads }), uploads, appareilsFile: file, allowFile: p => inside(p, actions._recentDirs()), staticDir: path.join(__dirname, '..', '..', 'mobile') });
+      remote = await startRemote({ port: PORT, actions: phoneActions(actions, { editsRoot: EDITS_ROOT, uploads, lan: () => addresses().filter(a => a.type === 'wifi').map(a => ({ ip: a.ip, port: PORT })) }), uploads, appareilsFile: file, allowFile: p => inside(p, actions._recentDirs()), staticDir: path.join(__dirname, '..', '..', 'mobile') });
       error = null;
     } catch (e) { remote = null; error = e.message; }
     setRemote(remote, error);

@@ -104,30 +104,87 @@ $('first-go').addEventListener('click', async () => {
 });
 
 // ---------- envoi de vidéos ----------
-const CHUNK = 8 * 1024 * 1024;
+const CHUNK = 16 * 1024 * 1024;
+const STALL_MS = 20000;   // aucun octet parti depuis 20 s : on relance le morceau
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const mo = n => (n / 1048576).toFixed(n > 100 * 1048576 ? 0 : 1).replace('.', ',') + ' Mo';
-// Envoie un fichier par morceaux ; reprend où il en était si la connexion coupe.
+const duree = s => s < 60 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`;
+
+// Chez toi, on envoie directement par le Wi-Fi (plus rapide que le tunnel Tailscale) ; dehors, par l'adresse de la page.
+async function routeRapide() {
+  if (!/^100\./.test(location.hostname)) return '';
+  let lan = [];
+  try { lan = await api('adresses-wifi'); } catch { return ''; }
+  for (const a of lan) {
+    const base = `http://${a.ip}:${a.port}`;
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 1500);
+      const r = await fetch(base + '/ping', { signal: ctl.signal, cache: 'no-store' }); clearTimeout(t);
+      if (r.ok && (await r.text()) === 'montage') return base;
+    } catch {}
+  }
+  return '';
+}
+
+// Un morceau, avec la progression octet par octet et une relance si plus rien ne part.
+function putChunk(url, offset, blob, onBytes) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    let timer;
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => { x.abort(); reject(new Error('bloqué')); }, STALL_MS); };
+    x.open('PUT', url);
+    x.setRequestHeader('authorization', 'Bearer ' + token);
+    x.setRequestHeader('x-offset', String(offset));
+    x.upload.onprogress = e => { arm(); onBytes(e.loaded); };
+    x.onload = () => { clearTimeout(timer); let body = {}; try { body = JSON.parse(x.responseText || '{}'); } catch {} resolve({ status: x.status, body }); };
+    x.onerror = () => { clearTimeout(timer); reject(new Error('réseau')); };
+    arm();
+    x.send(blob);
+  });
+}
+
+// Garder l'écran allumé pendant l'envoi (sinon l'iPhone met la page en pause).
+let veille = null;
+async function garderEcran(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !veille) { veille = await navigator.wakeLock.request('screen'); veille.addEventListener('release', () => { veille = null; }); }
+    if (!on && veille) { await veille.release(); veille = null; }
+  } catch {}
+}
+let envoiEnCours = 0;
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && envoiEnCours) garderEcran(true); });
+
+// Envoie un fichier par morceaux ; reprend où il en était si la connexion coupe ou se bloque.
 async function uploadFile(file, dir, mode, onProgress) {
   const { id } = await api('upload-begin', { dir, filename: file.name, size: file.size, mode });
-  let offset = 0, essais = 0;
-  while (offset < file.size) {
-    onProgress(offset, file.size, essais ? 'Connexion perdue, je reprends…' : '');
-    try {
-      const r = await fetch('/up/' + id, { method: 'PUT', headers: { authorization: 'Bearer ' + token, 'x-offset': String(offset) }, body: file.slice(offset, Math.min(file.size, offset + CHUNK)) });
-      if (r.status === 401) { show('unpaired'); throw new Error('appareil_inconnu'); }
-      const j = await r.json();
-      if (r.ok || r.status === 409) { offset = j.offset; essais = 0; offline(false); continue; }
-      throw Object.assign(new Error(j.error || 'erreur ' + r.status), { fatal: true });
-    } catch (e) {
-      if (e.fatal || e.message === 'appareil_inconnu') throw e;
-      if (++essais > 60) throw new Error('la connexion ne revient pas');
-      offline(true); await wait(Math.min(10000, 1000 * essais));
-      try { offset = (await api('upload-status', id)).offset; } catch {}
+  envoiEnCours++; garderEcran(true);
+  try {
+    let base = await routeRapide();
+    let offset = 0, essais = 0;
+    const t0 = Date.now(), debut = 0;
+    const affiche = (n, extra) => {
+      const s = (Date.now() - t0) / 1000, v = s > 1 ? (n - debut) / s : 0;
+      const info = v > 0 ? ` · ${(v / 1048576).toFixed(1).replace('.', ',')} Mo/s · encore ${duree((file.size - n) / v)}` : '';
+      onProgress(n, file.size, (base ? 'Wi-Fi direct' : '') + info + (extra ? ' — ' + extra : ''));
+    };
+    while (offset < file.size) {
+      affiche(offset, essais ? 'connexion perdue, je reprends…' : '');
+      try {
+        const r = await putChunk(base + '/up/' + id, offset, file.slice(offset, Math.min(file.size, offset + CHUNK)), n => affiche(offset + n));
+        if (r.status === 401) { show('unpaired'); throw new Error('appareil_inconnu'); }
+        if (r.status === 200 || r.status === 409) { offset = r.body.offset; essais = 0; offline(false); continue; }
+        throw Object.assign(new Error(r.body.error || 'erreur ' + r.status), { fatal: true });
+      } catch (e) {
+        if (e.fatal || e.message === 'appareil_inconnu') throw e;
+        if (++essais > 60) throw new Error('la connexion ne revient pas');
+        if (base && essais >= 2) base = '';   // le Wi-Fi direct ne répond plus (sorti de la maison) : on repasse par la page
+        if (essais > 1) await wait(Math.min(10000, 1000 * essais));
+        try { offset = (await api('upload-status', id)).offset; } catch { offline(true); }
+      }
     }
-  }
-  onProgress(file.size, file.size, '');
-  return api('upload-finish', id);
+    onProgress(file.size, file.size, '');
+    return await api('upload-finish', id);
+  } finally { if (--envoiEnCours === 0) garderEcran(false); }
 }
 function progressUi(box) {
   return (label) => (done, total, extra) => {
