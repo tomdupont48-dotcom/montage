@@ -68,3 +68,13 @@ test('syncTracked : vidéo suivie changée → nouvelle version ; copie disparue
   fs.unlinkSync(path.join(d, '.montage', 'versions', 'v2.mp4'));
   assert.doesNotThrow(() => project.syncTracked(d));
 });
+
+test('la copie préparée (assets/) n’est pas une vidéo brute', () => {
+  const fs2 = require('node:fs'), os2 = require('node:os'), p2 = require('node:path');
+  const d = fs2.mkdtempSync(p2.join(os2.tmpdir(), 'scan-'));
+  fs2.mkdirSync(p2.join(d, 'assets', 'images'), { recursive: true }); fs2.mkdirSync(p2.join(d, 'rushes'));
+  for (const f of ['IMG_1.mov', 'assets/source.mp4', 'assets/images/a.jpg', 'rushes/b.mp4']) fs2.writeFileSync(p2.join(d, f), 'x');
+  const s = require('../lib/project').scanProject(d);
+  assert.deepStrictEqual(s.rushes.map(f => p2.relative(d, f).replace(/\\/g, '/')), ['IMG_1.mov', 'rushes/b.mp4']);
+  assert.ok(s.images.some(f => f.endsWith('a.jpg')));
+});

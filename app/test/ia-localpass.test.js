@@ -151,3 +151,70 @@ test('note demandée à Claude depuis la conversation → passe chez Claude sans
   assert.strictEqual(r.pourClaude.length, 1); assert.match(r.pourClaude[0].raison, /demandé que Claude/);
   assert.strictEqual(f.requests.filter(q => q.url === '/api/chat').length, 0);
 }));
+
+// ---- Premier montage par morceaux de 15 s ----
+const fenetre = body => { const m = /entre ([\d,.]+) et ([\d,.]+) s/.exec(body.messages[1].content); return m ? [Number(m[1].replace(',', '.')), Number(m[2].replace(',', '.'))] : null; };
+
+test('premier montage : un appel court par morceau de 15 s, tous les zooms réunis, rien pour Claude', async () => {
+  await withFake(body => { const [a] = fenetre(body); return { etat: 'fait', ops: [{ outil: 'zoom', t: a + 1, force: 1.2 }], confiance: 0.9 }; }, async f => {
+    const n = note({ start: null, text: 'fais le montage, rythme max' });
+    const r = await run(f, [n], { mode: 'premier' });
+    const chats = f.requests.filter(q => q.url === '/api/chat');
+    assert.strictEqual(chats.length, Math.ceil(timeline.duration / 15));
+    assert.deepStrictEqual(chats.map(c => fenetre(c.body)[0]), chats.map((_, i) => i * 15));
+    for (const c of chats) assert.ok(c.body.messages[1].content.length < 2500, 'demande courte');
+    assert.strictEqual(r.faites.length, 1);
+    assert.strictEqual(r.faites[0].ops.length, chats.length);
+    assert.strictEqual(r.faites[0].partiel, false);
+    assert.deepStrictEqual(r.pourClaude, []);
+  });
+});
+
+test('premier montage : un morceau qui rate une fois est refait, sans passer la main', async () => {
+  let n15 = 0;
+  await withFake(body => { const [a] = fenetre(body); if (a === 15 && ++n15 === 1) return 'pas du json'; return { etat: 'fait', ops: [{ outil: 'zoom', t: a + 1, force: 1.2 }], confiance: 0.9 }; }, async f => {
+    const r = await run(f, [note({ start: null, text: 'fais le montage' })], { mode: 'premier' });
+    assert.strictEqual(n15, 2);
+    assert.deepStrictEqual(r.pourClaude, []);
+    assert.strictEqual(r.faites[0].partiel, false);
+  });
+});
+
+test('premier montage : un morceau qui échoue vraiment (2 fois) → seul ce morceau part chez Claude', async () => {
+  await withFake(body => { const [a] = fenetre(body); if (a === 15) return 'pas du json'; return { etat: 'fait', ops: [{ outil: 'zoom', t: a + 1, force: 1.2 }], confiance: 0.9 }; }, async f => {
+    const n = note({ start: null, text: 'fais le montage' });
+    const r = await run(f, [n], { mode: 'premier' });
+    assert.strictEqual(r.faites[0].partiel, true);
+    assert.ok(r.faites[0].ops.every(o => o.t < 15 || o.t >= 30));
+    assert.strictEqual(r.pourClaude.length, 1);
+    assert.strictEqual(r.pourClaude[0].partiel, true);
+    assert.match(r.pourClaude[0].raison, /15[,.]0+ à 30/);
+  });
+});
+
+test('premier montage : un morceau calme peut ne rien ajouter', async () => {
+  await withFake(body => { const [a] = fenetre(body); return a === 0 ? { etat: 'fait', ops: [{ outil: 'zoom', t: 1, force: 1.2 }], confiance: 0.9 } : { etat: 'fait', ops: [], confiance: 0.9 }; }, async f => {
+    const r = await run(f, [note({ start: null, text: 'fais le montage' })], { mode: 'premier' });
+    assert.deepStrictEqual(r.pourClaude, []);
+    assert.strictEqual(r.faites[0].ops.length, 1);
+  });
+});
+
+test('premier montage : un texte qui déborde à peine de la fin est recalé, pas refusé', async () => {
+  const D = timeline.duration;
+  await withFake(body => { const [a] = fenetre(body); return { etat: 'fait', ops: a >= 30 ? [{ outil: 'texte', t: a + 1, a: D + 0.3, texte: 'fin' }] : [], confiance: 0.9 }; }, async f => {
+    const r = await run(f, [note({ start: null, text: 'fais le montage' })], { mode: 'premier' });
+    assert.deepStrictEqual(r.pourClaude, []);
+    assert.ok(r.faites[0].ops[0].a <= D);
+  });
+});
+
+test('premier montage : 2e essai encore avec un effet mal écrit → on garde les bons, le morceau est fait', async () => {
+  await withFake(body => { const [a] = fenetre(body);
+    return { etat: 'fait', ops: a === 15 ? [{ outil: 'zoom', t: 16, force: 1.2 }, { outil: 'texte', t: 17, a: 18, 'text,': 'x' }] : [{ outil: 'zoom', t: a + 1, force: 1.2 }], confiance: 0.9 }; }, async f => {
+    const r = await run(f, [note({ start: null, text: 'fais le montage' })], { mode: 'premier' });
+    assert.deepStrictEqual(r.pourClaude, []);
+    assert.ok(r.faites[0].ops.some(o => o.t === 16));
+    assert.ok(!r.faites[0].ops.some(o => o.outil === 'texte'));
+  });
+});

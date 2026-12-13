@@ -89,6 +89,20 @@ function systemPrompt({ tools, ctx, examples, prefs, iaDir: iaDirOf }) {
   return L.join('\n');
 }
 
+const MORCEAU = 15;   // secondes : une demande courte par morceau, rapide même juste après la transcription
+
+function userPromptMorceau(n, ctx, a, b) {
+  const L = [
+    `PREMIER MONTAGE, morceau entre ${f2(a)} et ${f2(b)} s (la vidéo fait ${f2(ctx.duration || 0)} s ; les autres morceaux sont traités à part).`,
+    'La vidéo est déjà coupée et sous-titrée. Ajoute les zooms, textes, images, bruitages qui rendent CE morceau vivant.',
+    `Tous tes instants doivent être entre ${f2(a)} et ${f2(b)}. Si rien ne s'impose ici, réponds {"etat": "fait", "ops": [], "confiance": 0.9}.`,
+    `Demande de Tom pour toute la vidéo : ${consigneOf(n)}`, '', 'Ce qui est dit dans ce morceau (instant de chaque mot) :', words(ctx, a, b) || '(rien)',
+  ];
+  const near = around(ctx, a, b);
+  if (near) L.push('', 'Déjà dans la vidéo à cet endroit :', near);
+  return L.join('\n');
+}
+
 function userPrompt(n, ctx, mode) {
   const L = [];
   if (mode === 'premier' || n.start == null) {
@@ -109,6 +123,65 @@ function userPrompt(n, ctx, mode) {
 
 const toClaude = (id, raison, partiel = false) => (partiel ? { id, raison, partiel: true } : { id, raison });
 
+// Un morceau : deux essais ; il n'« échoue vraiment » que si les deux ratent.
+async function unMorceau({ n, ctx, kindTools, system, o, a, b, onLog }) {
+  const user0 = userPromptMorceau(n, ctx, a, b);
+  let user = user0, why = '';
+  for (let essai = 0; essai < 2; essai++) {
+    const t0 = Date.now();
+    let r;
+    try { r = await ollama.chatJson(o.base, { model: o.model, system, user, timeoutMs: o.timeoutMs }); }
+    catch (e) {
+      why = e.message === 'ia_timeout' ? 'trop long' : e.message === 'ia_json_invalide' ? 'réponse illisible' : `pas de réponse (${e.message})`;
+      onLog(`IA locale, morceau ${f2(a)}–${f2(b)} s : ${why}${essai === 0 ? ', elle réessaie' : ''}.\n`);
+      user = user0; continue;
+    }
+    onLog(`IA locale, morceau ${f2(a)}–${f2(b)} s (${Math.round((Date.now() - t0) / 100) / 10} s) : ${JSON.stringify(r)}\n`);
+    if (!r || typeof r !== 'object' || !Array.isArray(r.ops) || !['fait', 'partiel', 'inconnu'].includes(r.etat)) { why = 'réponse illisible'; user = user0; continue; }
+    if (r.etat === 'inconnu' && !r.ops.length) { why = r.raison || 'elle ne sait pas'; user = user0; continue; }
+    const errs = [], D = ctx.duration || 0, bons = [];
+    for (const op of r.ops) {
+      const avant = errs.length;
+      const t = op && kindTools.get(op.outil);
+      if (!t) { errs.push(`outil inconnu : ${op && op.outil}`); continue; }
+      // Un instant qui déborde à peine de la fin (moins d'1 s) est recalé sur la fin.
+      for (const k of ['t', 'a']) if (typeof op[k] === 'number' && op[k] > D && op[k] <= D + 1) op[k] = Math.floor(D * 100) / 100;
+      errs.push(...validateOp(t, op, ctx));
+      if (typeof op.t === 'number' && (op.t < a - 0.5 || op.t > b + 0.5)) errs.push(`t = ${f2(op.t)} hors du morceau ${f2(a)}–${f2(b)}`);
+      if (errs.length === avant) bons.push(op);
+    }
+    // 2e essai encore imparfait : on garde les effets justes, on écarte seulement les mal écrits.
+    if (errs.length && essai === 1 && bons.length) {
+      onLog(`IA locale, morceau ${f2(a)}–${f2(b)} s : ${r.ops.length - bons.length} effet(s) mal écrit(s) écarté(s) (${errs.slice(0, 2).join(' ; ')}).\n`);
+      return { ok: true, ops: bons, reste: r.etat === 'partiel' ? (r.reste || null) : null, confiance: typeof r.confiance === 'number' ? r.confiance : 0.6 };
+    }
+    if (!errs.length) return { ok: true, ops: r.ops, reste: r.etat === 'partiel' ? (r.reste || null) : null, confiance: typeof r.confiance === 'number' ? r.confiance : 0.6 };
+    why = errs.slice(0, 3).join(' ; ');
+    user = `${user0}\n\nTa réponse précédente a été refusée : ${errs.slice(0, 5).join(' ; ')}.\nCorrige-la et renvoie le JSON complet.`;
+  }
+  return { ok: false, why };
+}
+
+async function premierParMorceaux({ n, ctx, kindTools, system, o, onLog, shouldStop, consigne, vecteur }) {
+  const D = ctx.duration || 0, ops = [], rates = [], restes = [], confs = [];
+  for (let a = 0; a < D - 0.01; a += MORCEAU) {
+    if (shouldStop()) return null;
+    const b = Math.min(D, a + MORCEAU);
+    const m = await unMorceau({ n, ctx, kindTools, system, o, a, b, onLog });
+    if (m.ok) { ops.push(...m.ops); confs.push(m.confiance); if (m.reste) restes.push(`${f2(a)} à ${f2(b)} s : ${m.reste}`); }
+    else rates.push(`${f2(a)} à ${f2(b)} s (${m.why})`);
+  }
+  const res = { faites: [], pourClaude: [] };
+  const nbMorceaux = Math.ceil(D / MORCEAU - 1e-6);
+  if (rates.length === nbMorceaux) { res.pourClaude.push(toClaude(n.id, `l'IA locale n'a réussi aucun morceau : ${rates.join(' ; ')}`)); return res; }
+  const reste = [...rates.map(r => `morceau ${r} : à faire par Claude`), ...restes].join(' ; ');
+  const partiel = !!reste;
+  res.faites.push({ id: n.id, ops, partiel, reste: partiel ? reste : null, confiance: confs.length ? Math.min(...confs) : 0,
+    exemple: { consigne, contexte: { t: null, fin: null, mots: null }, vecteur } });
+  if (partiel) res.pourClaude.push(toClaude(n.id, reste, true));
+  return res;
+}
+
 async function localPass({ notes, tools, ctx, iaDir = lib.defaultIaDir(), ollama: o, mode = 'corrections', onLog = () => {}, shouldStop = () => false }) {
   const res = { faites: [], pourClaude: [] };
   const kindTools = new Map([...tools].filter(([, t]) => t.kinds.includes(ctx.kind)));
@@ -126,6 +199,11 @@ async function localPass({ notes, tools, ctx, iaDir = lib.defaultIaDir(), ollama
     if (o.embedModel) { const v = await ollama.embed(o.base, o.embedModel, [consigne]); vecteur = v && v[0]; }
     const examples = lib.similar(iaDir, { consigne, kind: ctx.kind, vecteur }, 6);
     const system = systemPrompt({ tools: kindTools, ctx, examples, prefs, iaDir });
+    if (mode === 'premier' && n.start == null && (ctx.duration || 0) > 0) {
+      const m = await premierParMorceaux({ n, ctx, kindTools, system, o, onLog, shouldStop, consigne, vecteur });
+      if (m) { res.faites.push(...m.faites); res.pourClaude.push(...m.pourClaude); }
+      continue;
+    }
     const user0 = userPrompt(n, ctx, mode);
     let user = user0, r = null, conf = 0, ok = false;
     for (let essai = 0; essai < 2 && !ok; essai++) {

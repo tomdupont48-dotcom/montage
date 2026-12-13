@@ -23,7 +23,8 @@ function scanProject(dir) {
       const ext = path.extname(e.name).toLowerCase();
       const inRender = RENDER_DIRS.has(parentName) && depth === 1;
       if (inRender && ext === '.mp4') res.renders.push(full);
-      else if (VIDEO.has(ext) && !RENDER_DIRS.has(parentName)) res.rushes.push(full);
+      // assets/ : la copie préparée par l'IA locale (source.mp4) et le matériel du montage, jamais des vidéos brutes.
+      else if (VIDEO.has(ext) && !RENDER_DIRS.has(parentName) && path.relative(dir, full).split(path.sep)[0] !== 'assets') res.rushes.push(full);
       else if (IMAGE.has(ext)) res.images.push(full);
       else if (SOUND.has(ext)) res.sounds.push(full);
     }
