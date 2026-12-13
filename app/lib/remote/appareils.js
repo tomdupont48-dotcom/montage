@@ -26,13 +26,13 @@ function pair(file, code, nom = 'Téléphone') {
   return token;
 }
 
-let lastSeenWrite = 0;
+const lastSeenWrite = new Map();
 function check(file, token) {
   if (!token) return null;
   const s = load(file);
   const a = s.appareils.find(x => x.hash === hash(token));
   if (!a) return null;
-  if (Date.now() - lastSeenWrite > 60000) { lastSeenWrite = Date.now(); a.lastSeen = new Date().toISOString(); save(file, s); }
+  if (Date.now() - (lastSeenWrite.get(a.id) || 0) > 60000) { lastSeenWrite.set(a.id, Date.now()); a.lastSeen = new Date().toISOString(); save(file, s); }
   return a;
 }
 

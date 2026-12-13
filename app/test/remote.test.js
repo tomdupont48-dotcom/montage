@@ -112,3 +112,66 @@ test('port déjà pris → erreur claire', async () => {
     await assert.rejects(startRemote({ port: s.port, host: '127.0.0.1', actions: {}, appareilsFile: s.file, allowFile: () => false, staticDir: s.d }), /port .* déjà utilisé/);
   } finally { await s.srv.close(); }
 });
+
+test('adresse mal formée → 400, le serveur continue', async () => {
+  const s = await setup();
+  try {
+    assert.strictEqual((await req(s.port, 'GET', '/p/%E0')).status, 400);
+    assert.strictEqual((await req(s.port, 'GET', '/%E0')).status, 400);
+    assert.strictEqual((await req(s.port, 'GET', '/')).status, 200);
+  } finally { await s.srv.close(); }
+});
+
+test('actions internes (_…) jamais appelables', async () => {
+  const s = await setup({ actions: { _saveState: async () => 'pris' } });
+  try {
+    const t = await paired(s);
+    assert.strictEqual((await req(s.port, 'POST', '/api/_saveState', { body: { args: [] }, headers: { authorization: 'Bearer ' + t } })).status, 404);
+  } finally { await s.srv.close(); }
+});
+
+test('couper l’accès ferme le direct tout de suite', async () => {
+  const s = await setup();
+  try {
+    const t = await paired(s);
+    const res = await new Promise(resolve => http.get({ host: '127.0.0.1', port: s.port, path: '/events?t=' + t }, resolve));
+    res.resume();
+    const ended = new Promise(r => res.on('end', () => r('fini')));
+    appareils.revoke(s.file, appareils.list(s.file)[0].id);
+    s.srv.kick();
+    assert.strictEqual(await Promise.race([ended, new Promise(r => setTimeout(() => r('ouvert'), 500))]), 'fini');
+  } finally { await s.srv.close(); }
+});
+
+test('« vu le » mis à jour pour chaque téléphone', async () => {
+  const s = await setup();
+  try {
+    const t1 = await paired(s), t2 = await paired(s);
+    appareils.check(s.file, t1); appareils.check(s.file, t2);
+    assert.ok(appareils.list(s.file).every(a => a.lastSeen));
+  } finally { await s.srv.close(); }
+});
+
+test('actions du téléphone : seulement les projets récents, pas les réglages', async () => {
+  const { phoneActions, inside } = require('../lib/remote/telephone');
+  const d = tmp(), proj = path.join(d, 'p'), autre = path.join(d, 'autre');
+  fs.mkdirSync(proj); fs.mkdirSync(autre);
+  fs.writeFileSync(path.join(proj, 'v.mp4'), 'x'); fs.writeFileSync(path.join(autre, 'x.mp4'), 'x');
+  const calls = [];
+  const base = new Proxy({ _recentDirs: () => [proj] }, { get: (o, k) => o[k] || ((...a) => { calls.push([k, ...a]); return 'ok'; }) });
+  const a = phoneActions(base);
+  assert.strictEqual(a['ia-settings-set'], undefined);
+  assert.strictEqual(a['ia-memoire-delete'], undefined);
+  assert.strictEqual(a._saveState, undefined);
+  assert.throws(() => a['open-project'](autre), /projet/);
+  assert.strictEqual(a['open-project'](proj), 'ok');
+  assert.throws(() => a['get-media'](proj, path.join(autre, 'x.mp4')), /fichier/);
+  assert.strictEqual(a['get-media'](proj, path.join(proj, 'v.mp4')), 'ok');
+  assert.throws(() => a['add-note'](autre, { text: 'x' }), /projet/);
+  a['ia-chat'](proj, { message: 'm', iaDir: 'C:\\x', settings: { base: 'http://evil' }, tVideo: 2 });
+  assert.deepStrictEqual(calls.pop(), ['ia-chat', proj, { message: 'm', tVideo: 2, version: undefined, duration: undefined }]);
+  a['start-job'](proj, { rushes: ['C:\\x'] });
+  assert.deepStrictEqual(calls.pop(), ['start-job', proj, {}]);
+  assert.strictEqual(inside('\\\\attaquant\\partage\\x', [proj]), false);
+  assert.strictEqual(inside('//attaquant/partage/x', [proj]), false);
+});

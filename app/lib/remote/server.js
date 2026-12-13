@@ -40,6 +40,10 @@ function startRemote({ port = 47800, host = '0.0.0.0', actions, appareilsFile, a
   const tokenOf = (req, u) => { const a = /^Bearer (.+)$/.exec(req.headers.authorization || ''); return a ? a[1] : u.searchParams.get('t'); };
 
   const server = http.createServer((req, res) => {
+    try { handle(req, res); }
+    catch { if (!res.headersSent) { res.writeHead(400); } res.end(); }   // adresse mal formée : jamais d'erreur côté PC
+  });
+  function handle(req, res) {
     const u = new URL(req.url, 'http://x');
     const p = u.pathname;
     if (p.startsWith('/p/')) {
@@ -52,7 +56,7 @@ function startRemote({ port = 47800, host = '0.0.0.0', actions, appareilsFile, a
     }
     if (p.startsWith('/api/') && req.method === 'POST') {
       const name = p.slice(5);
-      if (INTERDITES.has(name) || !Object.prototype.hasOwnProperty.call(actions, name)) { res.writeHead(404); return res.end(); }
+      if (name.startsWith('_') || INTERDITES.has(name) || !Object.prototype.hasOwnProperty.call(actions, name)) { res.writeHead(404); return res.end(); }
       let body = '';
       req.on('data', c => { body += c; if (body.length > 2e6) req.destroy(); });
       req.on('end', async () => {
@@ -83,7 +87,7 @@ function startRemote({ port = 47800, host = '0.0.0.0', actions, appareilsFile, a
     const file = path.resolve(staticDir, rel);
     if (!file.startsWith(path.resolve(staticDir) + path.sep)) { res.writeHead(403); return res.end(); }
     sendFile(req, res, file);
-  });
+  }
 
   function write(c, text) {
     if (!appareils.check(appareilsFile, c.token)) { clients.delete(c); c.res.end(); return; }
@@ -98,6 +102,7 @@ function startRemote({ port = 47800, host = '0.0.0.0', actions, appareilsFile, a
     server.once('error', e => reject(new Error(e.code === 'EADDRINUSE' ? `Le port ${port} est déjà utilisé par un autre programme.` : `Serveur téléphone : ${e.message}`)));
     server.listen(port, host, () => resolve({
       port: server.address().port, broadcast,
+      kick: () => { for (const c of [...clients]) if (!appareils.check(appareilsFile, c.token)) { clients.delete(c); c.res.end(); } },
       close: () => new Promise(r => { for (const c of clients) c.res.end(); clients.clear(); server.closeAllConnections(); server.close(() => r()); }),
     }));
   });

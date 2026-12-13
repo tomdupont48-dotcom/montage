@@ -22,9 +22,32 @@ function addresses() {
 }
 
 function inside(file, dirs) {
+  if (/^[\\/]{2}/.test(String(file))) return false;   // chemin réseau (\\machine\…) : jamais (fuite de l'identifiant Windows)
   let real;
   try { real = fs.realpathSync(file); } catch { return false; }
   return dirs.some(d => { try { const r = path.relative(fs.realpathSync(d), real); return r && !r.startsWith('..') && !path.isAbsolute(r); } catch { return false; } });
+}
+
+// Ce que le téléphone a le droit de faire : une liste fermée, toujours sur un projet récent.
+function phoneActions(actions) {
+  const recent = dir => { if (!actions._recentDirs().some(d => path.resolve(d) === path.resolve(String(dir)))) throw new Error("Ce projet n'est pas dans les projets récents du PC."); return dir; };
+  const fichier = (dir, f) => { if (!inside(f, [dir])) throw new Error('Ce fichier ne fait pas partie du projet.'); return f; };
+  const d = name => (dir, ...a) => actions[name](recent(dir), ...a);
+  return {
+    'list-recents': () => actions['list-recents'](),
+    'open-project': d('open-project'),
+    'choose-render': (dir, f) => actions['choose-render'](recent(dir), fichier(dir, f)),
+    'get-media': (dir, f) => actions['get-media'](recent(dir), fichier(dir, f)),
+    'add-note': d('add-note'), 'update-note': d('update-note'), 'delete-note': d('delete-note'), 'list-notes': d('list-notes'),
+    'start-job': dir => actions['start-job'](recent(dir), {}),
+    'stop-job': d('stop-job'),
+    'note-verdict': d('note-verdict'),
+    'ia-status': () => actions['ia-status'](),
+    'ia-chat': (dir, o = {}) => actions['ia-chat'](recent(dir), { message: o.message, tVideo: o.tVideo, version: o.version, duration: o.duration }),
+    'ia-chat-history': d('ia-chat-history'),
+    'ia-chat-claude': d('ia-chat-claude'),
+    'ia-memoire-list': () => actions['ia-memoire-list'](),
+  };
 }
 
 function register({ ipcMain, actions, userData, setRemote }) {
@@ -35,7 +58,7 @@ function register({ ipcMain, actions, userData, setRemote }) {
   async function start() {
     if (remote) return;
     try {
-      remote = await startRemote({ port: PORT, actions, appareilsFile: file, allowFile: p => inside(p, actions._recentDirs()), staticDir: path.join(__dirname, '..', '..', 'mobile') });
+      remote = await startRemote({ port: PORT, actions: phoneActions(actions), appareilsFile: file, allowFile: p => inside(p, actions._recentDirs()), staticDir: path.join(__dirname, '..', '..', 'mobile') });
       error = null;
     } catch (e) { remote = null; error = e.message; }
     setRemote(remote, error);
@@ -62,9 +85,9 @@ function register({ ipcMain, actions, userData, setRemote }) {
     const qr = await require('qrcode').toDataURL(url, { margin: 1, width: 280, color: { dark: '#2d2b28', light: '#fffdf9' } });
     return { url, qr, expireDans: appareils.CODE_MS / 60000 };
   });
-  ipcMain.handle('tel-revoke', (_e, id) => { appareils.revoke(file, id); return status(); });
+  ipcMain.handle('tel-revoke', (_e, id) => { appareils.revoke(file, id); if (remote) remote.kick(); return status(); });
 
   if (settings().actif) start();
 }
 
-module.exports = { register, addresses, inside };
+module.exports = { register, addresses, inside, phoneActions };

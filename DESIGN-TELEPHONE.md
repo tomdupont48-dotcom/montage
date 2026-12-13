@@ -12,7 +12,7 @@ Utiliser l'appli Montage depuis l'iPhone : voir les versions, poser des notes, p
 
 ## Ce qui est construit
 - Serveur HTTP dans l'appli PC (port 47800, toutes les interfaces), ouvert seulement quand « Téléphone » est activé.
-- Jumelage : bouton « Téléphone » → QR code d'un lien à usage unique (10 min) → l'iPhone reçoit un jeton d'appareil, gardé dans l'adresse (#) et le stockage de la page, envoyé à chaque requête. Appareils listés, révocables. Sans jeton valide : rien.
+- Jumelage : bouton « Téléphone » → QR code d'un lien à usage unique (10 min) → l'iPhone reçoit un jeton d'appareil, gardé dans l'adresse (?t=) et le stockage de la page, envoyé à chaque requête. Appareils listés, révocables. Sans jeton valide : rien.
 - Adresse du QR : celle de Tailscale (100.x) si présente — marche chez lui et dehors — sinon celle du Wi-Fi.
 - Mêmes fonctions que l'appli PC (une seule table d'actions pour la fenêtre PC et le téléphone) ; journal et fin de travail poussés au téléphone en direct (SSE).
 - Fichiers servis : seulement les vidéos et vignettes des projets récents de l'appli.
