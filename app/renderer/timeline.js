@@ -51,8 +51,8 @@ function createTimeline(canvas) {
     const t0 = view.start, t1 = x2t(W);
 
     // graduation
-    ctx.fillStyle = '#f3efe8'; ctx.fillRect(0, 0, W, RULER);
-    ctx.fillStyle = '#8b857b'; ctx.font = '11px "Segoe UI", sans-serif'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f5f5f7'; ctx.fillRect(0, 0, W, RULER);
+    ctx.fillStyle = '#6e6e73'; ctx.font = '11px "Segoe UI Variable Text", "Segoe UI", sans-serif'; ctx.textBaseline = 'middle';
     const step = tickStep();
     for (let t = Math.floor(t0 / step) * step; t <= t1; t += step) {
       const x = Math.round(t2x(t)) + 0.5;
@@ -73,14 +73,14 @@ function createTimeline(canvas) {
         ctx.drawImage(sprite, sx, sy, thumbs.w, thumbs.h, x, y0 + 2, w, h);
       }
     } else {
-      ctx.fillStyle = '#ece6dc'; ctx.fillRect(0, R.thumbs[0] + 2, W, THUMB - 4);
+      ctx.fillStyle = '#e8e8ed'; ctx.fillRect(0, R.thumbs[0] + 2, W, THUMB - 4);
     }
 
     // forme d'onde (un pic toutes les 10 ms)
     {
       const [y0, y1] = R.wave, mid = (y0 + y1) / 2, amp = (y1 - y0) / 2 - 3;
-      ctx.fillStyle = '#efe9df'; ctx.fillRect(0, y0, W, y1 - y0);
-      ctx.fillStyle = '#9fb3a5';
+      ctx.fillStyle = '#e8e8ed'; ctx.fillRect(0, y0, W, y1 - y0);
+      ctx.fillStyle = '#aeaeb2';
       for (let x = 0; x < W; x++) {
         const a = Math.floor(x2t(x) * 100), b = Math.max(a + 1, Math.floor(x2t(x + 1) * 100));
         let m = 0;
@@ -92,15 +92,15 @@ function createTimeline(canvas) {
     // mots
     if (R.words) {
       const [y0, y1] = R.words;
-      ctx.fillStyle = '#f7f4ee'; ctx.fillRect(0, y0, W, y1 - y0);
+      ctx.fillStyle = '#fafafc'; ctx.fillRect(0, y0, W, y1 - y0);
       ctx.font = '12px "Segoe UI", sans-serif'; ctx.textBaseline = 'middle';
       for (const w of words) {
         if (w.end < t0 || w.start > t1) continue;
         const x = t2x(w.start), xe = t2x(w.end);
-        ctx.fillStyle = '#e6e0d5'; ctx.fillRect(x, y0 + 4, Math.max(1, xe - x - 1), y1 - y0 - 8);
+        ctx.fillStyle = '#e3e3e8'; ctx.fillRect(x, y0 + 4, Math.max(1, xe - x - 1), y1 - y0 - 8);
         if (ctx.measureText(w.text).width <= xe - x + 4) {
           ctx.save(); ctx.beginPath(); ctx.rect(x, y0, xe - x - 2, y1 - y0); ctx.clip();
-          ctx.fillStyle = '#4b4741'; ctx.fillText(w.text, x + 2, (y0 + y1) / 2);
+          ctx.fillStyle = '#424245'; ctx.fillText(w.text, x + 2, (y0 + y1) / 2);
           ctx.restore();
         }
       }
@@ -125,9 +125,9 @@ function createTimeline(canvas) {
     // sélection en cours
     if (selection) {
       const x = t2x(selection.start);
-      ctx.strokeStyle = '#587463'; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#0066cc'; ctx.lineWidth = 1.5;
       if (selection.end != null) {
-        ctx.fillStyle = 'rgba(111,143,122,.22)'; ctx.fillRect(x, RULER, t2x(selection.end) - x, bottom - RULER);
+        ctx.fillStyle = 'rgba(0,113,227,.16)'; ctx.fillRect(x, RULER, t2x(selection.end) - x, bottom - RULER);
         ctx.strokeRect(x, RULER, t2x(selection.end) - x, bottom - RULER);
       } else {
         ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x, RULER); ctx.lineTo(x, bottom); ctx.stroke(); ctx.setLineDash([]);
@@ -136,7 +136,7 @@ function createTimeline(canvas) {
 
     // tête de lecture
     const px = Math.round(t2x(time)) + 0.5;
-    ctx.fillStyle = '#c4553f'; ctx.fillRect(px - 0.5, 0, 2, bottom);
+    ctx.fillStyle = '#ff3b30'; ctx.fillRect(px - 0.5, 0, 2, bottom);
     ctx.fillRect(px - 5, 0, 11, 5);
   }
 
