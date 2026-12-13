@@ -95,7 +95,7 @@ textarea:focus, select:focus, button:focus-visible { outline: 2px solid #9fb8a6;
 /* ---------- IA locale ---------- */
 #ia-counter { color: var(--muted); font-size: 12px; white-space: nowrap; }
 #btn-ia.on { border-color: var(--accent); color: var(--accent-dark); }
-#ia-panel { position: fixed; top: 52px; right: 12px; width: 380px; max-height: calc(100vh - 70px); overflow: auto; z-index: 20;
+#ia-panel, #tel-panel { position: fixed; top: 52px; right: 12px; width: 380px; max-height: calc(100vh - 70px); overflow: auto; z-index: 20;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px rgba(60, 50, 30, .14); }
 .ia-body { padding: 12px 14px 16px; }
 .ia-body h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 18px 0 6px; font-weight: 600; }
@@ -137,3 +137,10 @@ textarea:focus, select:focus, button:focus-visible { outline: 2px solid #9fb8a6;
 .ia-mem { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .ia-mem .hint { display: block; }
 .ia-mem input { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+#tel-qr { display: block; width: 240px; height: 240px; margin: 8px auto; border-radius: 10px; }
+#tel-qr-box .row { display: flex; gap: 8px; margin-top: 8px; }
+#tel-ip { font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: #fff; flex: 1; }
+.mono { font-family: Consolas, monospace; word-break: break-all; margin-top: 6px; }
+.tel-app { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.tel-app span { flex: 1; }
+#btn-tel.on { border-color: var(--accent); color: var(--accent-dark); }

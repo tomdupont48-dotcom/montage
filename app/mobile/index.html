@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Montage">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#fffdf9">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Montage</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="offline" class="banner warn" hidden>PC injoignable : vérifie que le PC est allumé, Montage ouvert (et Tailscale connecté si tu es dehors). <button id="retry" class="link">Réessayer</button></div>
+<div id="install" class="banner" hidden>Pour l'avoir comme une appli : bouton <b>Partager</b> ⬆︎ puis <b>« Sur l'écran d'accueil »</b>. <button id="install-ok" class="link">OK</button></div>
+
+<section id="unpaired" class="screen" hidden>
+  <div class="card center">
+    <h1>Montage</h1>
+    <p>Ce téléphone n'est pas encore relié à ton PC.</p>
+    <p class="hint">Sur le PC, dans Montage, bouton <b>Téléphone</b> → scanne le QR code avec l'appareil photo.</p>
+  </div>
+</section>
+
+<section id="projects" class="screen" hidden>
+  <header class="bar"><span class="brand">Montage</span></header>
+  <div id="projects-list"></div>
+</section>
+
+<section id="editor" class="screen" hidden>
+  <header class="bar">
+    <button id="back" class="link">‹ Projets</button>
+    <span id="name" class="name"></span>
+    <select id="versions"></select>
+  </header>
+  <div id="video-wrap"><video id="player" playsinline preload="auto"></video><div id="loading" hidden>Préparation de la vidéo…</div></div>
+  <div id="strip-wrap"><canvas id="strip"></canvas></div>
+  <div class="row tools">
+    <button id="play" class="ghost">▶</button>
+    <span id="time">0:00,00</span>
+    <span class="grow"></span>
+    <button id="note-here" class="primary">+ Note ici</button>
+    <button id="note-general" class="ghost">Générale</button>
+  </div>
+  <div class="tabs"><button id="tab-notes" class="tab on">Notes</button><button id="tab-chat" class="tab">Parler à l'IA</button></div>
+  <div id="pane-notes" class="pane"><div id="notes-list"></div></div>
+  <div id="pane-chat" class="pane" hidden>
+    <div id="chat-list"></div>
+    <div id="chat-compose" class="row">
+      <textarea id="chat-text" rows="1" placeholder="Écris à l'IA locale…"></textarea>
+      <button id="chat-send" class="primary">➤</button>
+    </div>
+  </div>
+  <footer class="bar bottom">
+    <span id="status"></span>
+    <button id="stop" class="ghost danger" hidden>Arrêter</button>
+    <button id="send" class="primary" disabled>Envoyer</button>
+  </footer>
+</section>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-card">
+    <div id="sheet-where" class="hint"></div>
+    <textarea id="sheet-text" rows="3" placeholder="Qu'est-ce que tu veux ici ?"></textarea>
+    <div class="row"><button id="sheet-cancel" class="ghost">Annuler</button><span class="grow"></span><button id="sheet-ok" class="primary">Ajouter la note</button></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
