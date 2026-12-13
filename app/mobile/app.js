@@ -376,8 +376,71 @@ function renderNotes() {
   }
 }
 
+// ---------- exporter la version affichée ----------
+// Page en https (partage possible) : téléchargement puis menu « Enregistrer la vidéo ».
+// Page en http (cas normal ici : l'iPhone n'autorise pas le partage) : vrai téléchargement vers Fichiers, sans passer par la mémoire de la page.
+let exportAbort = null, exportFile = null;
+function exportUi(done, total, text) {
+  const box = $('export-progress');
+  box.hidden = false;
+  box.querySelector('.up-text').textContent = text || `Téléchargement : ${mo(done)} / ${mo(total)} (${Math.floor(100 * done / (total || 1))} %)`;
+  box.querySelector('.bar').style.width = (100 * done / (total || 1)) + '%';
+}
+function fermerExport() {
+  if (exportAbort) exportAbort.abort();
+  exportAbort = null; exportFile = null;
+  const a = $('export-link'); if (a.href.startsWith('blob:')) URL.revokeObjectURL(a.href); a.removeAttribute('href');
+  $('export-sheet').hidden = true;
+}
+$('export').addEventListener('click', async () => {
+  if (!current) return;
+  fermerExport();
+  player.pause();
+  const v = current, name = `${project.name} v${v.n}.mp4`;
+  $('export-title').replaceChildren(el('b', {}, `Exporter la v${v.n}`));
+  $('export-save').hidden = true; $('export-link').hidden = true;
+  $('export-sheet').hidden = false;
+  const partage = window.isSecureContext && navigator.canShare && navigator.canShare({ files: [new File([''], 'x.mp4', { type: 'video/mp4' })] });
+  if (!partage) {
+    $('export-progress').hidden = true;
+    const a = $('export-link'); a.href = media(v.url) + '&dl=' + encodeURIComponent(name); a.textContent = 'Télécharger la vidéo'; a.hidden = false;
+    $('export-hint').replaceChildren('Touche « Télécharger », puis ouvre l\'app ', el('b', {}, 'Fichiers'), ' › Téléchargements › la vidéo › ', el('b', {}, 'Partager › Enregistrer la vidéo'), ' pour la mettre dans Photos.');
+    return;
+  }
+  $('export-hint').replaceChildren('Dans le menu qui s\'ouvre, choisis ', el('b', {}, '« Enregistrer la vidéo »'), '.');
+  exportUi(0, 1, 'Préparation…');
+  const ctl = exportAbort = new AbortController();
+  try {
+    const r = await fetch(media(v.url), { signal: ctl.signal });
+    if (r.status === 401) { show('unpaired'); throw new Error('appareil_inconnu'); }
+    if (!r.ok) throw new Error('erreur ' + r.status);
+    const total = Number(r.headers.get('content-length')) || 0, blobs = [];
+    let parts = [], enCours = 0, done = 0;
+    const reader = r.body.getReader();
+    for (;;) {
+      const { done: fin, value } = await reader.read(); if (fin) break;
+      parts.push(value); done += value.length; enCours += value.length; exportUi(done, total);
+      if (enCours > 16 * 1048576) { blobs.push(new Blob(parts)); parts = []; enCours = 0; }   // hors de la mémoire de la page au fur et à mesure
+    }
+    blobs.push(new Blob(parts));
+    if (ctl !== exportAbort) return;
+    exportFile = new File(blobs, name, { type: 'video/mp4' });
+    exportUi(1, 1, `Prête : ${mo(exportFile.size)}`);
+    $('export-save').hidden = false;
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    exportUi(0, 1, e.message === 'appareil_inconnu' ? '' : "Le téléchargement n'a pas marché : " + e.message);
+  }
+});
+$('export-save').addEventListener('click', async () => {
+  try { await navigator.share({ files: [exportFile] }); }
+  catch (e) { if (e.name !== 'AbortError') alert("Impossible d'ouvrir le menu d'enregistrement : " + e.message); }
+});
+$('export-cancel').addEventListener('click', fermerExport);
+
 // ---------- envoyer / arrêter ----------
 function refreshBar() {
+  $('export').hidden = !current;
   const todo = project.notes.filter(n => n.state === 'a_faire').length;
   $('send').textContent = todo ? `Envoyer (${todo})` : 'Envoyer';
   $('send').disabled = running || !todo || !current;

@@ -144,3 +144,17 @@ textarea:focus, select:focus, button:focus-visible { outline: 2px solid #9fb8a6;
 .tel-app { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .tel-app span { flex: 1; }
 #btn-tel.on { border-color: var(--accent); color: var(--accent-dark); }
+
+.modal { position: fixed; inset: 0; background: rgba(40, 34, 24, .28); display: flex; align-items: center; justify-content: center; z-index: 40; }
+.modal[hidden] { display: none; }
+.modal-card { background: var(--panel); border-radius: 16px; padding: 20px 22px; width: 460px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 16px 40px rgba(60, 50, 30, .2); }
+.modal-card h2 { margin: 0 0 4px; font-size: 18px; }
+.modal-card label { font-weight: 600; margin-top: 6px; }
+.modal-card input, .modal-card textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.modal-card .row { display: flex; gap: 8px; margin-top: 8px; }
+#new-files { white-space: pre-line; }
+.hint.warn { color: #a5632a; }
+.welcome-card .big + .big { margin-left: 8px; }
+#top button, #top #status { white-space: nowrap; }
+#top #project-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+#top #ia-counter { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }

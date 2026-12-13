@@ -7,7 +7,7 @@ Une appli Windows pour viser un moment précis de la vidéo, y écrire ce que tu
 1. **Claude Code** (pour que Claude prenne le relais) : dans PowerShell,
    `irm https://claude.ai/install.ps1 | iex`, puis tape `claude` une fois pour te connecter, et quitte avec `/exit`.
 2. **L'IA locale** : Ollama (`winget install Ollama.Ollama`) et ses modèles `qwen3:8b` et `nomic-embed-text` (le panneau « IA locale » de l'appli propose de les télécharger). Déjà installés sur ce PC.
-3. **L'appli** : double-clique sur `app\dist\Montage Setup 0.5.2.exe`.
+3. **L'appli** : double-clique sur `app\dist\Montage Setup 0.6.0.exe`.
    Windows dit « éditeur inconnu » (l'appli n'est pas signée) : « Informations complémentaires » → « Exécuter quand même ».
    Une icône **Montage** apparaît sur le Bureau.
 
@@ -23,6 +23,8 @@ Une appli Windows pour viser un moment précis de la vidéo, y écrire ce que tu
 - **Sa mémoire** : un fichier par souvenir dans `ia-locale/memoire/` (même format que la mémoire de Claude, avec un sommaire `MEMOIRE.md`). Visible, modifiable et effaçable dans le panneau « IA locale », rubrique « Ce qu'elle a retenu ». Elle lit aussi tes goûts dans la mémoire de Claude, sans pouvoir y écrire. Claude reçoit sa mémoire quand il prend le relais.
 - **Téléphone** (bouton en haut) : allume l'accès et affiche un QR code. Scanne-le avec l'appareil photo de l'iPhone, puis dans Safari : Partager → « Sur l'écran d'accueil ». Sur le téléphone : projets récents, vidéo et bande à faire glisser au doigt, « + Note ici », 👍/👎, questions, Envoyer/Arrêter, « Parler à l'IA ». Le PC fait tout le travail : il doit rester allumé avec Montage ouvert. Chez toi par le Wi-Fi ; dehors grâce à Tailscale (gratuit, sur le PC et l'iPhone, même compte). Le QR code sert une seule fois (10 min) ; chaque appareil relié peut être coupé depuis le panneau.
 - **Vidéos depuis le téléphone** : « + Nouveau montage » (écran des projets) → choisis ou filme tes vidéos, un nom, ta demande → « Envoyer et lancer » : le projet est créé dans `video-agent\edits\<nom>`, les vidéos y sont rangées telles quelles et le premier montage part. Dans un projet ouvert, « + Vidéo » range la vidéo dans `rushes\` et te propose une note pour dire où l'utiliser. L'envoi se fait par morceaux et reprend tout seul si la connexion coupe (garde l'appli ouverte pendant l'envoi).
+- **Nouveau montage sur le PC** : bouton « Nouveau montage… » → choisis tes vidéos, un nom, ta demande → elles sont copiées dans `video-agent\edits\<nom>` (les originaux ne bougent pas) et le premier montage part.
+- **Exporter** : sur le PC, « Exporter » (à côté de la version) enregistre la version affichée où tu veux (dossier Vidéos par défaut). Sur le téléphone, « ⬇︎ Exporter » → « Télécharger la vidéo » : elle arrive dans l'app Fichiers › Téléchargements ; de là, Partager › Enregistrer la vidéo pour la mettre dans Photos. L'export refuse d'écrire dans un dossier de projet (jamais de rush ni de version écrasés).
 - **Panneau « IA locale »** (bouton en haut) : la couper ou l'allumer, son état, ses outils (ceux que Claude lui a appris compris), et ce qu'elle a compris de tes goûts (chaque goût peut être effacé). Le compteur en haut montre la part du travail faite sans Claude ce mois-ci.
 - **Versions** : chaque correction donne v2, v3… (menu en haut). Les anciennes restent.
 - **Pas encore de montage ?** L'appli affiche « Demander un montage » : coche les rushes, écris ta demande, envoie.

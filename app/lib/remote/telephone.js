@@ -2,7 +2,7 @@
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createUploads, createProject } = require('./uploads');
+const { createUploads, createProject, EDITS_ROOT } = require('./uploads');
 const appareils = require('./appareils');
 const { startRemote } = require('./server');
 
@@ -30,8 +30,6 @@ function inside(file, dirs) {
 }
 
 // Ce que le téléphone a le droit de faire : une liste fermée, toujours sur un projet récent.
-const EDITS_ROOT = process.env.MONTAGE_EDITS_ROOT || 'C:\\Users\\FlowUP\\Desktop\\video tiktok\\video-agent\\edits';
-
 function phoneActions(actions, { editsRoot, uploads, lan = () => [] } = {}) {
   const recent = dir => { if (!actions._recentDirs().some(d => path.resolve(d) === path.resolve(String(dir)))) throw new Error("Ce projet n'est pas dans les projets récents du PC."); return dir; };
   const fichier = (dir, f) => { if (!inside(f, [dir])) throw new Error('Ce fichier ne fait pas partie du projet.'); return f; };

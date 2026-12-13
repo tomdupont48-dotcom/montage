@@ -79,6 +79,7 @@
     </div>
   </div>
   <footer class="bar bottom">
+    <button id="export" class="ghost" hidden>⬇︎ Exporter</button>
     <span id="status"></span>
     <button id="stop" class="ghost danger" hidden>Arrêter</button>
     <button id="send" class="primary" disabled>Envoyer</button>
@@ -90,6 +91,15 @@
     <div id="sheet-where" class="hint"></div>
     <textarea id="sheet-text" rows="3" placeholder="Qu'est-ce que tu veux ici ?"></textarea>
     <div class="row"><button id="sheet-cancel" class="ghost">Annuler</button><span class="grow"></span><button id="sheet-ok" class="primary">Ajouter la note</button></div>
+  </div>
+</div>
+
+<div id="export-sheet" class="sheet" hidden>
+  <div class="sheet-card">
+    <div id="export-title"><b>Exporter la vidéo</b></div>
+    <div id="export-progress" class="upload"><div class="up-text"></div><div class="progress"><div class="bar"></div></div></div>
+    <div class="row"><button id="export-cancel" class="ghost">Fermer</button><span class="grow"></span><button id="export-save" class="primary" hidden>Enregistrer dans Photos</button><a id="export-link" class="primary btn-link" hidden>Télécharger la vidéo</a></div>
+    <p id="export-hint" class="hint"></p>
   </div>
 </div>
 

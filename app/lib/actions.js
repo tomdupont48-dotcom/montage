@@ -11,11 +11,12 @@ const iaPanel = require('./ia/panel');
 const iaLib = require('./ia/library');
 const iaChat = require('./ia/chat');
 const iaMem = require('./ia/memoire');
+const uploads = require('./remote/uploads');
 
 const fileUrl = p => `montage://f/${encodeURIComponent(p)}`;
 
 // pc = { userData, chooseFolder(), openPath(p), showItemInFolder(p) } ; emit(type, ...args) prévient la fenêtre et les téléphones.
-function createActions({ userData, pc = {}, emit = () => {} }) {
+function createActions({ userData, pc = {}, emit = () => {}, editsRoot = uploads.EDITS_ROOT }) {
   const stateFile = path.join(userData, 'state.json');
   const loadState = () => store.readJson(stateFile, {});
   const saveState = s => { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); store.writeJson(stateFile, { ...loadState(), ...s }); };
@@ -55,6 +56,34 @@ function createActions({ userData, pc = {}, emit = () => {} }) {
   const changed = (dir, v) => { emit('notes-changed', dir); return v; };
   return {
     'choose-folder': () => pc.chooseFolder ? pc.chooseFolder() : null,
+    // Nouveau montage depuis le PC : les vidéos choisies sont COPIÉES dans video-agent/edits/<nom> (originaux jamais touchés).
+    'choose-videos': () => pc.chooseVideos ? pc.chooseVideos() : null,
+    'new-project': async (nom, files) => {
+      const list = (files || []).filter(f => uploads.VIDEO.has(path.extname(String(f)).toLowerCase()));
+      if (!list.length || list.length !== (files || []).length) throw new Error('Choisis une ou plusieurs vidéos (.mp4, .mov, .m4v).');
+      const dir = uploads.createProject(editsRoot, nom);
+      try {
+        for (const f of list) await fs.promises.copyFile(f, uploads.freePath(dir, uploads.cleanFilename(path.basename(f))), fs.constants.COPYFILE_EXCL);
+      } catch (e) {
+        fs.rmSync(dir, { recursive: true, force: true });   // dossier tout neuf, il ne contient que nos copies
+        throw new Error(`La copie de tes vidéos n'a pas marché (${e.code || e.message}).`);
+      }
+      remember(dir);
+      return dir;
+    },
+    // Exporter une version : copie du fichier où Tom veut (la version reste dans le projet).
+    'export-version': async (dir, n) => {
+      const v = project.listVersions(dir).find(x => x.n === Number(n));
+      if (!v) throw new Error('Cette version n’existe pas.');
+      const dest = pc.saveFile ? await pc.saveFile(`${path.basename(dir)} v${v.n}.mp4`) : null;
+      if (!dest) return null;
+      // Jamais dans un projet : on n'écrase ni un rush ni une version, même si on a confirmé « Remplacer ».
+      const dans = (f, d) => { const r = path.relative(path.resolve(d).toLowerCase(), path.resolve(f).toLowerCase()); return r && !r.startsWith('..') && !path.isAbsolute(r); };
+      if ([editsRoot, dir, ...recents().map(r => r.dir)].some(d => d && dans(dest, d))) throw new Error('Choisis un endroit hors des dossiers de projet (par exemple Vidéos ou le Bureau).');
+      await fs.promises.copyFile(v.file, dest);
+      if (pc.showItemInFolder) pc.showItemInFolder(dest);
+      return dest;
+    },
     'last-project': () => { const p = loadState().lastProject; return p && fs.existsSync(p) ? p : null; },
     'list-recents': recents,
     'open-project': dir => openProject(dir),

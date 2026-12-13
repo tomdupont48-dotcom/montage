@@ -18,7 +18,7 @@ function page(res, code, text) {
   res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:17px -apple-system,sans-serif;background:#f6f3ee;color:#2d2b28;padding:32px">${text}</body>`);
 }
 
-function sendFile(req, res, p) {
+function sendFile(req, res, p, extra = {}) {
   let st;
   try { st = fs.statSync(p); if (!st.isFile()) throw 0; } catch { res.writeHead(404); return res.end(); }
   const type = MIME[path.extname(p).toLowerCase()] || 'application/octet-stream';
@@ -28,10 +28,10 @@ function sendFile(req, res, p) {
     if (!m[1] && m[2]) { start = st.size - Number(m[2]); end = st.size - 1; }
     end = Math.min(end, st.size - 1);
     if (start > end || start >= st.size) { res.writeHead(416, { 'content-range': `bytes */${st.size}` }); return res.end(); }
-    res.writeHead(206, { 'content-type': type, 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${st.size}`, 'accept-ranges': 'bytes' });
+    res.writeHead(206, { ...extra, 'content-type': type, 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${st.size}`, 'accept-ranges': 'bytes' });
     return fs.createReadStream(p, { start, end }).pipe(res);
   }
-  res.writeHead(200, { 'content-type': type, 'content-length': st.size, 'accept-ranges': 'bytes', 'cache-control': type.startsWith('image') ? 'max-age=3600' : 'no-cache' });
+  res.writeHead(200, { ...extra, 'content-type': type, 'content-length': st.size, 'accept-ranges': 'bytes', 'cache-control': type.startsWith('image') ? 'max-age=3600' : 'no-cache' });
   fs.createReadStream(p).pipe(res);
 }
 
@@ -96,7 +96,9 @@ function startRemote({ port = 47800, host = '0.0.0.0', actions, appareilsFile, a
     if (p.startsWith('/f/')) {
       const file = path.resolve(decodeURIComponent(p.slice(3)));
       if (!allowFile(file)) { res.writeHead(403); return res.end(); }
-      return sendFile(req, res, file);
+      // ?dl=<nom> : téléchargement (« Exporter » sur l'iPhone) — le fichier va directement dans Fichiers, sans passer par la mémoire de la page.
+      const dl = u.searchParams.get('dl');
+      return sendFile(req, res, file, dl ? { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(dl))}` } : {});
     }
     // La page elle-même (sans donnée) : libre.
     const rel = p === '/' ? 'index.html' : decodeURIComponent(p).replace(/^\/+/, '');

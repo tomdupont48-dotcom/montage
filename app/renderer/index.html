@@ -9,9 +9,11 @@
 <body>
 <header id="top">
   <div class="brand">Montage</div>
-  <button id="btn-open" class="ghost">Ouvrir un dossier…</button>
+  <button id="btn-new" class="ghost">Nouveau montage…</button>
+  <button id="btn-open" class="ghost" title="Ouvrir le dossier d’un projet existant">Ouvrir…</button>
   <div id="project-name"></div>
   <select id="version-select" title="Version affichée" hidden></select>
+  <button id="btn-export" class="ghost" title="Enregistrer cette version où tu veux" hidden>Exporter</button>
   <div class="spacer"></div>
   <div id="ia-counter" title="Ce que l'IA locale fait seule, sans Claude"></div>
   <button id="btn-ia" class="ghost" title="IA locale">IA locale</button>
@@ -67,11 +69,27 @@
   </div>
 </aside>
 
+<div id="new-dialog" class="modal" hidden>
+  <div class="modal-card">
+    <h2>Nouveau montage</h2>
+    <div id="new-files" class="hint"></div>
+    <button id="new-add" class="link">Choisir d'autres vidéos…</button>
+    <label for="new-name">Nom du projet</label>
+    <input id="new-name" type="text">
+    <label for="new-ask">Ta demande</label>
+    <textarea id="new-ask" rows="4" placeholder="Ex. : short dynamique, accroche sur la meilleure phrase, sous-titres doux…"></textarea>
+    <div class="hint">Les vidéos sont copiées dans <b>video-agent\edits\&lt;nom&gt;</b> ; tes fichiers d'origine ne bougent pas.</div>
+    <div id="new-err" class="hint warn"></div>
+    <div class="row"><button id="new-cancel" class="ghost">Annuler</button><span class="spacer"></span><button id="new-go" class="primary">Créer et lancer le montage</button></div>
+  </div>
+</div>
+
 <main id="welcome" class="view">
   <div class="welcome-card">
     <h1>Montage</h1>
-    <p>Choisis le dossier d'un projet : ses rushes, ou une vidéo déjà montée.</p>
-    <button id="btn-open-big" class="primary big">Ouvrir un dossier de projet</button>
+    <p>Démarre un nouveau montage avec tes vidéos, ou ouvre le dossier d'un projet existant.</p>
+    <button id="btn-new-big" class="primary big">Nouveau montage</button>
+    <button id="btn-open-big" class="ghost big">Ouvrir un dossier de projet</button>
     <button id="btn-last" class="ghost" hidden></button>
   </div>
 </main>
@@ -131,6 +149,7 @@
 <script src="ia-panel.js"></script>
 <script src="chat.js"></script>
 <script src="telephone.js"></script>
+<script src="nouveau.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

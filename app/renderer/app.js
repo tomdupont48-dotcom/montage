@@ -97,6 +97,7 @@ function renderVersions() {
   sel.replaceChildren(...project.versions.slice().reverse().map(v =>
     el('option', { value: v.n }, `v${v.n} · ${new Date(v.createdAt).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`)));
   sel.hidden = !project.versions.length;
+  $('btn-export').hidden = !project.versions.length;
   if (current) sel.value = String(current.n);
 }
 
@@ -248,6 +249,14 @@ iaPanel.refresh().then(refreshUi);
 
 // ---------- accueil ----------
 const choose = async () => openDir(await api.chooseFolder());
+createNouveau({ openDir, onCreated: async (dir, text) => { if (text) await api.addNote(dir, { version: null, start: null, end: null, text }); await startJob({}); } });
+$('btn-export').addEventListener('click', async () => {
+  if (!current) return;
+  const b = $('btn-export'); b.disabled = true; b.textContent = 'Export…';
+  try { const r = await api.exportVersion(project.dir, current.n); b.textContent = r ? 'Exporté ✓' : 'Exporter'; }
+  catch (e) { alert("L'export n'a pas marché : " + e.message); b.textContent = 'Exporter'; }
+  finally { b.disabled = false; setTimeout(() => { b.textContent = 'Exporter'; }, 2500); }
+});
 $('btn-open').addEventListener('click', choose);
 $('btn-open-big').addEventListener('click', choose);
 (async () => {

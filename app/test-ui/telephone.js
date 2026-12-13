@@ -147,6 +147,42 @@ const PORT = 47000 + Math.floor(Math.random() * 900);
     assert.match(await tel.textContent('#notes-list'), /short dynamique avec les deux vidéos/);
     await shot('tel-8-premier-montage');
 
+    // Exporter depuis le téléphone : la vidéo entière est téléchargée, prête à enregistrer.
+    await tel.click('#export');
+    // Ici comme sur l'iPhone en http : pas de partage → lien de téléchargement direct (fichier entier, nommé).
+    await tel.waitForSelector('#export-link:not([hidden])', { timeout: 10000 });
+    const dl = await tel.evaluate(async () => { const r = await fetch(document.getElementById('export-link').href); return { cd: r.headers.get('content-disposition'), n: (await r.arrayBuffer()).byteLength }; });
+    assert.match(dl.cd, /attachment; filename\*=UTF-8''mon-short-tel%20v1\.mp4/);
+    assert.strictEqual(dl.n, fs.statSync(mp4).size);
+    assert.match(await tel.textContent('#export-hint'), /Fichiers/);
+    await shot('tel-9-export');
+    await tel.click('#export-cancel');
+
+    // PC : exporter la version affichée.
+    const exportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'export-'));
+    await app.evaluate(({ dialog }, out) => { dialog.showSaveDialog = async (w, o) => ({ canceled: false, filePath: out + '\\' + (o || w).defaultPath.split(/[\\/]/).pop() }); }, exportDir);
+    await app.evaluate(({ shell }) => { shell.showItemInFolder = () => {}; });
+    await pc.evaluate(() => { window.alert = m => console.error('ALERTE PC ' + m); });
+    await pc.click('#btn-export');
+    await pc.waitForFunction(() => /Exporté/.test(document.getElementById('btn-export').textContent), null, { timeout: 15000 }).catch(e => { console.error('ERREURS', errors, fs.readdirSync(exportDir)); throw e; });
+    const exporte = fs.readdirSync(exportDir);
+    assert.strictEqual(exporte.length, 1); assert.match(exporte[0], / v\d+\.mp4$/);
+
+    // PC : nouveau montage → vidéos copiées dans edits, demande posée, premier montage lancé, v1.
+    await app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f, f] }); }, mp4);
+    await pc.click('#btn-new');
+    await pc.waitForSelector('#new-dialog:not([hidden])');
+    await pc.fill('#new-name', 'Nouveau PC');
+    await pc.fill('#new-ask', 'short du PC avec les deux vidéos');
+    await pc.screenshot({ path: path.join(shots, 'pc-nouveau.png') });
+    await pc.click('#new-go');
+    await pc.waitForFunction(() => /nouveau-pc/.test(document.getElementById('project-name').textContent), null, { timeout: 30000 });
+    const pcDir = path.join(tmp, 'edits', 'nouveau-pc');
+    assert.deepStrictEqual(fs.readdirSync(pcDir).filter(f => f.endsWith('.mp4')).length, 2);
+    assert.ok(fs.existsSync(mp4), 'original intact');
+    await pc.waitForFunction(() => !document.getElementById('version-select').hidden, null, { timeout: 90000 });
+    await pc.screenshot({ path: path.join(shots, 'pc-nouveau-v1.png') });
+
     // Révoquer : le téléphone repasse à « pas relié ».
     const id = (await pc.evaluate(() => window.montage.telStatus())).appareils[0].id;
     await pc.evaluate(i => window.montage.telRevoke(i), id);
