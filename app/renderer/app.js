@@ -4,6 +4,8 @@ const player = $('player');
 const timeline = createTimeline($('timeline'));
 let project = null, current = null, running = false, media = null, logBuf = '';
 
+const iaPanel = createIaPanel({ onChange: () => refreshUi() });
+
 const notesPanel = createNotesPanel({
   onChange: async (reload = true) => { timeline.setSelection(null); if (reload) await refreshNotes(); },
   onSeekNote: n => { if (n.start != null && current) seek(n.start); timeline.setNotes(project.notes, n.id); },
@@ -97,8 +99,9 @@ function refreshUi() {
   notesPanel.set(project && project.dir, project ? project.notes : [], running);
   if (current) timeline.setNotes(project.notes, notesPanel.selected);
   const send = $('btn-send');
-  send.textContent = todo ? `Envoyer à Claude (${todo})` : 'Envoyer à Claude';
-  send.disabled = running || !todo || !project.claudeFound;
+  send.textContent = todo ? `Envoyer (${todo})` : 'Envoyer';
+  send.title = iaPanel.ready ? "L'IA locale passe d'abord, Claude fait le reste" : 'Tout part chez Claude';
+  send.disabled = running || !todo || (!project.claudeFound && !iaPanel.ready);
   send.hidden = !current; // en mode « premier montage », le bouton est dans la page
   $('btn-stop').hidden = !running;
   $('job-banner').hidden = !running;
@@ -108,12 +111,12 @@ function refreshUi() {
 
 // ---------- envoi à Claude ----------
 async function startJob(opts) {
-  logBuf = ''; $('job-log').textContent = ''; $('job-text').textContent = 'Claude travaille…';
+  logBuf = ''; $('job-log').textContent = ''; $('job-text').textContent = 'Travail en cours…';
   try {
     await api.startJob(project.dir, opts);
     running = true;
   } catch (e) {
-    alert('Impossible de lancer Claude : ' + e.message.replace(/^.*Error: /, ''));
+    alert('Impossible de lancer le travail : ' + e.message.replace(/^.*Error: /, ''));
   }
   await refreshNotes();
 }
@@ -125,7 +128,7 @@ async function sendFirst({ text, rushes }) {
 
 $('btn-send').addEventListener('click', () => startJob({}));
 $('btn-stop').addEventListener('click', async () => {
-  if (!confirm('Arrêter le travail de Claude ? Les notes repasseront en « à faire ».')) return;
+  if (!confirm('Arrêter le travail en cours ? Les notes repasseront en « à faire ».')) return;
   await api.stopJob(project.dir);
 });
 $('btn-log').addEventListener('click', () => { $('job-log').hidden = !$('job-log').hidden; });
@@ -155,13 +158,14 @@ api.onJobLog((dir, s) => {
     pre.textContent = (pre.textContent + r + '\n').slice(-20000);
     pre.scrollTop = pre.scrollHeight;
     const last = r.split('\n').filter(Boolean).pop();
-    if (last) $('job-text').textContent = 'Claude travaille… ' + (last.length > 110 ? last.slice(0, 110) + '…' : last);
+    if (last) $('job-text').textContent = 'En cours… ' + (last.length > 110 ? last.slice(0, 110) + '…' : last);
   }
 });
 
 api.onJobDone(async (dir, r) => {
   if (!project || dir !== project.dir) return;
   running = false;
+  await iaPanel.refresh();
   await reopen(!!r.version);
   if (r.version) $('status').textContent = `Nouvelle version : v${r.version.n}`;
   else if (r.stopped) $('status').textContent = 'Arrêté.';
@@ -207,6 +211,8 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowRight') { e.preventDefault(); player.pause(); seek(Math.min(player.duration, player.currentTime + (e.shiftKey ? 1 : fr))); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); player.pause(); seek(Math.max(0, player.currentTime - (e.shiftKey ? 1 : fr))); }
 });
+
+iaPanel.refresh().then(refreshUi);
 
 // ---------- accueil ----------
 const choose = async () => openDir(await api.chooseFolder());

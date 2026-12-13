@@ -1,12 +1,13 @@
 # Montage
 
-Une appli Windows pour viser un moment précis de la vidéo, y écrire ce que tu veux, et laisser Claude faire la modif.
+Une appli Windows pour viser un moment précis de la vidéo, y écrire ce que tu veux, et laisser l'IA faire la modif : d'abord une **IA locale** gratuite sur ton PC, puis **Claude** pour ce qu'elle ne sait pas faire.
 
 ## Installer (une fois)
 
-1. **Claude Code** (pour le bouton « Envoyer à Claude ») : dans PowerShell,
+1. **Claude Code** (pour que Claude prenne le relais) : dans PowerShell,
    `irm https://claude.ai/install.ps1 | iex`, puis tape `claude` une fois pour te connecter, et quitte avec `/exit`.
-2. **L'appli** : double-clique sur `app\dist\Montage Setup 0.1.0.exe`.
+2. **L'IA locale** : Ollama (`winget install Ollama.Ollama`) et ses modèles `qwen3:8b` et `nomic-embed-text` (le panneau « IA locale » de l'appli propose de les télécharger). Déjà installés sur ce PC.
+3. **L'appli** : double-clique sur `app\dist\Montage Setup 0.2.0.exe`.
    Windows dit « éditeur inconnu » (l'appli n'est pas signée) : « Informations complémentaires » → « Exécuter quand même ».
    Une icône **Montage** apparaît sur le Bureau.
 
@@ -16,13 +17,16 @@ Une appli Windows pour viser un moment précis de la vidéo, y écrire ce que tu
   S'il y a plusieurs vidéos montées, l'appli te demande laquelle suivre.
 - **Viser** : clic sur la timeline = un instant ; glisser = un passage. Ctrl + molette pour zoomer, ← → image par image, Espace lecture/pause.
 - **Écrire** : la note apparaît, Entrée pour valider. « + Note générale » pour une remarque sans instant.
-- **Envoyer à Claude** : il fait les notes claires, et pose une question (en orange) sur celles qui sont floues. Réponds sur la note, et renvoie.
+- **Envoyer** : l'IA locale passe en premier sur chaque note et fait ce qu'elle sait avec ses outils. Claude fait le reste dans le même envoi, et pose une question (en orange) sur les notes floues. Une seule nouvelle version à chaque envoi. Chaque note faite porte un badge **IA locale** ou **Claude**.
+- **👍 / 👎** : sur chaque note faite. Un 👎 demande une phrase (« Qu'est-ce qui ne va pas ? ») et renvoie la note à Claude au prochain envoi. Ce n'est jamais une interdiction : l'IA retient « ce n'était pas précisément ce que je voulais ».
+- **Panneau « IA locale »** (bouton en haut) : la couper ou l'allumer, son état, ses outils (ceux que Claude lui a appris compris), et ce qu'elle a compris de tes goûts (chaque goût peut être effacé). Le compteur en haut montre la part du travail faite sans Claude ce mois-ci.
 - **Versions** : chaque correction donne v2, v3… (menu en haut). Les anciennes restent.
 - **Pas encore de montage ?** L'appli affiche « Demander un montage » : coche les rushes, écris ta demande, envoie.
 
 Tout est rangé dans un dossier caché `.montage` du projet (notes, versions, aperçus, journaux de Claude). Tes rushes ne sont jamais modifiés.
+Ce que l'IA locale apprend (exemples, goûts, outils appris, réglages) est dans `video-agent\tools\montage\ia-locale`, commun à tous les projets. Pour un short, elle n'écrit que dans un bloc balisé `// <<IA-LOCALE>>` à la fin de `source/spec.js`.
 
 ## Mettre à jour l'appli (pour Claude)
 
 `cd app`, `npm test`, puis `npm run dist` et réinstaller `dist\Montage Setup x.y.z.exe`. Essai à la main sans installer : `npm start`.
-Vérifs pilotées : `node test-ui/drive.js <projet> <dossier captures> [script]` ; `MONTAGE_CLAUDE=<chemin>` force le CLI (ex. `test-ui\fake-claude.cmd`).
+Vérifs pilotées : `node test-ui/drive.js <projet> <dossier captures> [script]` ; `MONTAGE_CLAUDE=<chemin>` force le CLI (ex. `test-ui\fake-claude.cmd`). Interface de l'IA locale : `node test-ui/ia.js` (faux Ollama, faux Claude, faux moteur). `MONTAGE_IA_DIR`, `MONTAGE_ENGINE`, `MONTAGE_ENGINE_FILE` redirigent ses dossiers.

@@ -7,6 +7,10 @@ const store = require('./lib/store');
 const project = require('./lib/project');
 const media = require('./lib/media');
 const job = require('./lib/job');
+const send = require('./lib/send');
+const feedback = require('./lib/feedback');
+const iaPanel = require('./lib/ia/panel');
+const iaLib = require('./lib/ia/library');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'montage', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, bypassCSP: true } },
@@ -94,11 +98,22 @@ function registerIpc() {
   ipcMain.handle('delete-note', (_e, dir, id) => store.deleteNote(dir, id));
   ipcMain.handle('list-notes', (_e, dir) => store.loadNotes(dir));
   ipcMain.handle('start-job', (_e, dir, opts = {}) => {
-    const { done } = job.startJob(dir, { rushes: opts.rushes || null, onLog: s => win && win.webContents.send('job-log', dir, s) });
+    const { done } = send.startSend(dir, { rushes: opts.rushes || null, onLog: s => win && win.webContents.send('job-log', dir, s) });
     done.then(r => win && win.webContents.send('job-done', dir, r));
     return true;
   });
   ipcMain.handle('stop-job', (_e, dir) => job.stopJob(dir));
+  ipcMain.handle('note-verdict', (_e, dir, id, v) => feedback.setVerdict(dir, id, v));
+  ipcMain.handle('ia-status', () => iaPanel.iaStatus());
+  ipcMain.handle('ia-settings-get', () => iaPanel.loadSettings(iaLib.defaultIaDir()));
+  ipcMain.handle('ia-settings-set', (_e, patch) => iaPanel.saveSettings(iaLib.defaultIaDir(), patch));
+  ipcMain.handle('ia-tools', () => iaPanel.iaTools());
+  ipcMain.handle('ia-preferences', () => iaLib.listPreferences(iaLib.defaultIaDir()));
+  ipcMain.handle('ia-delete-preference', (_e, id) => iaLib.deletePreference(iaLib.defaultIaDir(), id));
+  ipcMain.handle('ia-pull-model', async () => {
+    try { await iaPanel.pullModels(undefined, p => win && win.webContents.send('ia-pull-progress', p)); return { ok: true }; }
+    catch (e) { return { ok: false, error: e.message }; }
+  });
   ipcMain.handle('open-log', (_e, p) => shell.openPath(p));
   ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
 }

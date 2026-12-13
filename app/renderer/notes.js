@@ -41,8 +41,15 @@ function createNotesPanel({ onChange, onSeekNote }) {
         el('div', { class: 'note-head' },
           el('span', { class: 'dot', style: `background:${c}` }),
           el('span', {}, fmtWhere(n) + (n.version ? ` · posée sur v${n.version}` : '')),
+          n.by ? el('span', { class: 'by' + (n.by === 'claude' ? '' : ' ia'), title: BY_TITLE[n.by] }, BY_LABEL[n.by]) : null,
           el('span', { class: 'badge', style: `background:${c}` }, STATE_LABEL[n.state] + (n.state === 'fait' && n.doneIn ? ` (v${n.doneIn})` : ''))),
         el('div', { class: 'note-text' }, n.text));
+      if (n.iaRaison && n.by !== 'ia' && n.state !== 'a_faire') item.append(el('div', { class: 'note-why' }, /IA locale/i.test(n.iaRaison) ? n.iaRaison.charAt(0).toUpperCase() + n.iaRaison.slice(1) : "L'IA locale : " + n.iaRaison));
+      if (n.state === 'fait' && !running) item.append(verdictRow(n, item));
+      if (n.state === 'a_faire' && n.forceClaude && n.correction) {
+        item.append(el('div', { class: 'note-why' }, `👎 « ${n.correction} » : Claude la refera au prochain envoi.`,
+          ' ', el('button', { class: 'link', disabled: running, onclick: async e => { e.stopPropagation(); await window.montage.noteVerdict(dir, n.id, { verdict: 'bon' }); onChange(); } }, 'Finalement c\'est bon')));
+      }
 
       if (n.state === 'question') {
         const ta = el('textarea', { rows: 2, placeholder: 'Ta réponse…', onclick: e => e.stopPropagation() });
@@ -93,6 +100,29 @@ function createNotesPanel({ onChange, onSeekNote }) {
       }
       list.append(item);
     }
+  }
+
+  // 👍 / 👎 : un 👎 demande une phrase, et la note repart chez Claude (ce n'est jamais une interdiction).
+  function verdictRow(n, item) {
+    const row = el('div', { class: 'verdict' },
+      el('button', { class: 'ghost verdict-good' + (n.verdict === 'bon' ? ' on' : ''), title: 'C\'est ce que je voulais',
+        onclick: async e => { e.stopPropagation(); await window.montage.noteVerdict(dir, n.id, { verdict: 'bon' }); onChange(); } }, '👍 Bon'),
+      el('button', { class: 'ghost verdict-bad', title: 'Ce n\'est pas précisément ce que je voulais',
+        onclick: e => {
+          e.stopPropagation();
+          if (item.querySelector('.verdict-why')) return item.querySelector('.verdict-why').focus();
+          const ta = el('textarea', { class: 'verdict-why', rows: 2, placeholder: 'Qu\'est-ce qui ne va pas ? (une phrase, Entrée pour valider)', onclick: ev => ev.stopPropagation() });
+          ta.addEventListener('keydown', async ev => {
+            if (ev.key === 'Escape') return render();
+            if (ev.key !== 'Enter' || ev.shiftKey) return;
+            ev.preventDefault();
+            if (!ta.value.trim()) return;
+            await window.montage.noteVerdict(dir, n.id, { verdict: 'pas_bon', raison: ta.value.trim() });
+            onChange();
+          });
+          row.after(ta); ta.focus();
+        } }, '👎 Pas bon'));
+    return row;
   }
 
   return {

@@ -91,3 +91,30 @@ textarea { width: 100%; font: inherit; border: 1px solid var(--line); border-rad
 .render-choice { display: block; width: 100%; text-align: left; margin-bottom: 8px; }
 
 textarea:focus, select:focus, button:focus-visible { outline: 2px solid #9fb8a6; outline-offset: 1px; }
+
+/* ---------- IA locale ---------- */
+#ia-counter { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#btn-ia.on { border-color: var(--accent); color: var(--accent-dark); }
+#ia-panel { position: fixed; top: 52px; right: 12px; width: 380px; max-height: calc(100vh - 70px); overflow: auto; z-index: 20;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px rgba(60, 50, 30, .14); }
+.ia-body { padding: 12px 14px 16px; }
+.ia-body h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 18px 0 6px; font-weight: 600; }
+.switch { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.ia-etat { margin: 10px 0; padding: 8px 10px; border-radius: 8px; background: #f3efe7; }
+.ia-etat.ok { background: #e8f1ea; }
+.ia-etat.warn { background: #fbf1e3; }
+.progress { height: 6px; background: var(--line); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+.progress .bar { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.ia-tool { padding: 4px 0; font-size: 13px; }
+.ia-tool b { font-weight: 600; }
+.ia-tool .hint { display: block; }
+.ia-tool.off { color: var(--muted); }
+.ia-pref { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ia-pref span { flex: 1; }
+.by { font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); background: #fff; }
+.by.ia { color: #587463; border-color: #b9cfbf; }
+.note-why { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.verdict { margin-top: 6px; display: flex; gap: 6px; align-items: center; }
+.verdict button { font-size: 12px; padding: 3px 9px; }
+.verdict button.on { background: #f1ede4; border-color: var(--accent); }
+.verdict-why { margin-top: 6px; }

@@ -9,6 +9,8 @@ function fmtWhere(n) {
   if (n.start == null) return 'Note générale';
   return n.end == null ? fmtTime(n.start) : `${fmtTime(n.start)} → ${fmtTime(n.end)}`;
 }
+const BY_LABEL = { ia: 'IA locale', claude: 'Claude', 'ia+claude': 'IA locale + Claude' };
+const BY_TITLE = { ia: "Faite par l'IA locale, sans Claude", claude: 'Faite par Claude', 'ia+claude': "Commencée par l'IA locale, finie par Claude" };
 const STATE_LABEL = { a_faire: 'à faire', en_cours: 'en cours', fait: 'fait', question: 'question', echec: 'échec' };
 const stateColor = s => getComputedStyle(document.documentElement).getPropertyValue(`--s-${s}`).trim() || '#999';
 function el(tag, attrs = {}, ...children) {
