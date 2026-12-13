@@ -110,6 +110,14 @@ function registerIpc() {
   ipcMain.handle('ia-tools', () => iaPanel.iaTools());
   ipcMain.handle('ia-preferences', () => iaLib.listPreferences(iaLib.defaultIaDir()));
   ipcMain.handle('ia-delete-preference', (_e, id) => iaLib.deletePreference(iaLib.defaultIaDir(), id));
+  const iaChat = require('./lib/ia/chat');
+  const iaMem = require('./lib/ia/memoire');
+  ipcMain.handle('ia-chat', (_e, projectDir, o) => iaChat.chat({ projectDir, iaDir: iaLib.defaultIaDir(), settings: iaPanel.loadSettings(iaLib.defaultIaDir()), ...o }));
+  ipcMain.handle('ia-chat-history', (_e, projectDir) => iaChat.loadHistory(projectDir));
+  ipcMain.handle('ia-chat-claude', (_e, projectDir, o) => iaChat.versClaude(projectDir, o));
+  ipcMain.handle('ia-memoire-list', () => iaMem.listMemoire(iaLib.defaultIaDir()));
+  ipcMain.handle('ia-memoire-save', (_e, m) => iaMem.saveMemoire(iaLib.defaultIaDir(), m));
+  ipcMain.handle('ia-memoire-delete', (_e, name) => iaMem.deleteMemoire(iaLib.defaultIaDir(), name));
   ipcMain.handle('ia-pull-model', async () => {
     try { await iaPanel.pullModels(undefined, p => win && win.webContents.send('ia-pull-progress', p)); return { ok: true }; }
     catch (e) { return { ok: false, error: e.message }; }

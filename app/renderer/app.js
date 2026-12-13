@@ -2,9 +2,30 @@
 const api = window.montage;
 const player = $('player');
 const timeline = createTimeline($('timeline'));
-let project = null, current = null, running = false, media = null, logBuf = '';
+let project = null, current = null, running = false, media = null, logBuf = '', chatPending = null;
 
 const iaPanel = createIaPanel({ onChange: () => refreshUi() });
+
+const chat = createChat({
+  getProject: () => project,
+  getVersion: () => current ? current.n : null,
+  getTime: () => current ? player.currentTime : null,
+  getDuration: () => media ? media.probe.duration : null,
+  onNotes: async () => {
+    await refreshNotes();
+    if (running) { chatPending = project.dir; return 'attente'; }
+    if (project.notes.some(n => n.state === 'a_faire')) await startJob({});
+    return 'lance';
+  },
+  onMemoire: () => iaPanel.refresh(),
+});
+function showTab(name) {
+  $('tab-notes').classList.toggle('on', name === 'notes'); $('tab-chat').classList.toggle('on', name === 'chat');
+  $('pane-notes').hidden = name !== 'notes'; $('pane-chat').hidden = name !== 'chat';
+  if (name === 'chat') { chat.where(); $('chat-text').focus(); }
+}
+$('tab-notes').addEventListener('click', () => showTab('notes'));
+$('tab-chat').addEventListener('click', () => showTab('chat'));
 
 const notesPanel = createNotesPanel({
   onChange: async (reload = true) => { timeline.setSelection(null); if (reload) await refreshNotes(); },
@@ -23,6 +44,7 @@ async function openDir(dir) {
   renderVersions();
   await showMain();
   refreshUi();
+  await chat.load();
 }
 
 async function reopen(selectLast = false) {
@@ -170,6 +192,9 @@ api.onJobDone(async (dir, r) => {
   if (r.version) $('status').textContent = `Nouvelle version : v${r.version.n}`;
   else if (r.stopped) $('status').textContent = 'Arrêté.';
   else if (!r.ok) $('status').textContent = 'Échec : voir les notes en rouge.';
+  // Des notes posées par la conversation pendant ce travail : elles partent maintenant (pas après un « Arrêter »).
+  if (chatPending === dir && !r.stopped && project.notes.some(n => n.state === 'a_faire')) { chatPending = null; await startJob({}); }
+  else if (chatPending === dir) chatPending = null;
 });
 
 // ---------- lecture ----------
@@ -186,7 +211,8 @@ function tick() {
 requestAnimationFrame(tick);
 player.addEventListener('play', updateTime);
 player.addEventListener('pause', updateTime);
-player.addEventListener('seeked', () => { timeline.setTime(player.currentTime, false); updateTime(); });
+player.addEventListener('seeked', () => { timeline.setTime(player.currentTime, false); updateTime(); chat.where(); });
+player.addEventListener('pause', () => chat.where());
 player.addEventListener('click', () => (player.paused ? player.play() : player.pause()));
 $('btn-play').addEventListener('click', () => (player.paused ? player.play() : player.pause()));
 

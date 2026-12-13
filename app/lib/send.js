@@ -8,6 +8,7 @@ const ollama = require('./ia/ollama');
 const lib = require('./ia/library');
 const sk = require('./ia/short-kind');
 const recette = require('./ia/recette');
+const memoire = require('./ia/memoire');
 const { loadSettings } = require('./ia/settings');
 const { allTools } = require('./ia/toolbox');
 const { localPass } = require('./ia/localpass');
@@ -24,6 +25,8 @@ function claudeExtra({ kind, tools, iaDir, localDone, partials, passes }) {
   }
   for (const p of partials) L.push(`- [${p.id}] elle n'en a fait qu'une partie ; il reste : ${p.reste}`);
   for (const p of passes) if (!p.partiel) L.push(`- [${p.id}] elle t'a passé la main : ${p.raison}`);
+  const mem = memoire.memoireText(iaDir);
+  if (mem) L.push('', "Sa mémoire (ce que Tom lui a demandé de retenir, dans " + path.join(iaDir, 'memoire') + ") : respecte-la toi aussi.", mem);
   L.push('', "APPRENTISSAGE : elle apprend de ton travail. Dans result.json, ajoute pour chaque note que tu fais un champ \"recette\" :",
     "- soit {\"ops\": [...]} : les mêmes changements écrits avec SES outils ci-dessous (instants en secondes dans la vidéo montée), comme elle aurait dû répondre ;",
     "- soit {\"manque\": \"l'outil qu'il lui aurait fallu, en une phrase\"} si ses outils ne suffisent pas.");
@@ -247,7 +250,7 @@ function learnFromClaude(projectDir, result, { iaDir, tools, ctx, specAvant, spe
 // Une note refaite après un 👎 repart à zéro : nouveau résultat, nouveau verdict à donner.
 function clearCorrections(projectDir, todo) {
   for (const n of store.loadNotes(projectDir)) {
-    if (todo.some(t => t.id === n.id) && n.state === 'fait') store.updateNote(projectDir, n.id, { forceClaude: false, correction: null, verdict: null, verdictRaison: null });
+    if (todo.some(t => t.id === n.id) && n.state === 'fait') store.updateNote(projectDir, n.id, { forceClaude: false, demandeClaude: false, correction: null, verdict: null, verdictRaison: null });
   }
 }
 
