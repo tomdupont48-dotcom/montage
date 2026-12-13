@@ -35,7 +35,7 @@ function showFirstEdit(project, { running, onSend }) {
   }
   const pendingRequest = project.notes.find(n => n.start == null && ['a_faire', 'en_cours', 'question', 'echec'].includes(n.state));
   const ta = el('textarea', { rows: 5, placeholder: 'Ex. : fais-moi un short sur l\'histoire du Louvre, face caméra sobre, 30 secondes.' });
-  const send = el('button', { class: 'primary big' }, 'Envoyer à Claude');
+  const send = el('button', { class: 'primary big' }, 'Lancer le montage');
   function update() { send.disabled = running || !chosen.size || (!ta.value.trim() && !pendingRequest); }
   ta.value = firstEditState.text;
   ta.addEventListener('input', () => { firstEditState.text = ta.value; update(); });
@@ -44,7 +44,7 @@ function showFirstEdit(project, { running, onSend }) {
   box.replaceChildren(...[
     el('h2', {}, 'Demander un montage'),
     project.scan.rushes.length
-      ? el('p', { class: 'hint' }, 'Aucune vidéo montée ici pour l\'instant. Choisis les rushes à utiliser (clique pour en retirer) et dis à Claude ce que tu veux.')
+      ? el('p', { class: 'hint' }, 'Aucune vidéo montée ici pour l\'instant. Choisis les rushes à utiliser (clique pour en retirer) et dis ce que tu veux : l\'IA locale s\'en occupe, et Claude prend le relais si besoin.')
       : el('p', { class: 'hint' }, 'Aucun rush trouvé dans ce dossier (.MOV, .MP4).'),
     grid,
     pendingRequest

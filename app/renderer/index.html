@@ -13,20 +13,40 @@
   <div id="project-name"></div>
   <select id="version-select" title="Version affichée" hidden></select>
   <div class="spacer"></div>
+  <div id="ia-counter" title="Ce que l'IA locale fait seule, sans Claude"></div>
+  <button id="btn-ia" class="ghost" title="IA locale">IA locale</button>
   <div id="status"></div>
   <button id="btn-stop" class="ghost danger" hidden>Arrêter</button>
-  <button id="btn-send" class="primary" disabled>Envoyer à Claude</button>
+  <button id="btn-send" class="primary" disabled>Envoyer</button>
 </header>
 
 <div id="claude-missing" class="banner warn" hidden>
-  Claude Code n'est pas installé sur ce PC : le bouton « Envoyer à Claude » ne peut pas marcher.
+  Claude Code n'est pas installé sur ce PC : Claude ne peut pas prendre le relais (l'IA locale peut quand même faire ce qu'elle sait).
   Installe-le une fois dans PowerShell avec <code>irm https://claude.ai/install.ps1 | iex</code>, puis lance <code>claude</code> une fois pour te connecter, et rouvre l'appli.
 </div>
 <div id="job-banner" class="banner work" hidden>
-  <span class="spinner"></span> <span id="job-text">Claude travaille…</span>
+  <span class="spinner"></span> <span id="job-text">Travail en cours…</span>
   <button id="btn-log" class="link">Voir le détail</button>
   <pre id="job-log" hidden></pre>
 </div>
+
+<aside id="ia-panel" hidden>
+  <div class="panel-head"><span>IA locale</span><button id="ia-close" class="link">Fermer</button></div>
+  <div class="ia-body">
+    <label class="switch"><input type="checkbox" id="ia-actif"> <span>Activée : elle passe avant Claude sur chaque note</span></label>
+    <div id="ia-etat" class="ia-etat"></div>
+    <div id="ia-pull" hidden>
+      <button id="ia-pull-btn" class="primary">Télécharger le modèle (≈5 Go)</button>
+      <div class="progress" hidden><div class="bar"></div></div>
+      <div id="ia-pull-text" class="hint"></div>
+    </div>
+    <div id="ia-stats" class="hint"></div>
+    <h3>Ses outils</h3>
+    <div id="ia-tools"></div>
+    <h3>Ce qu'elle a compris de tes goûts</h3>
+    <div id="ia-prefs"></div>
+  </div>
+</aside>
 
 <main id="welcome" class="view">
   <div class="welcome-card">
@@ -79,6 +99,7 @@
 <script src="timeline.js"></script>
 <script src="notes.js"></script>
 <script src="first-edit.js"></script>
+<script src="ia-panel.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

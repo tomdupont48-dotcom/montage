@@ -29,7 +29,7 @@ process.stdin.on('end', () => {
     fs.writeFileSync(spec, txt + '\n');
     const render = path.join(proj, 'output', 'rendu.mp4');
     fs.mkdirSync(path.dirname(render), { recursive: true });
-    fs.writeFileSync(render, 'VIDEO-' + Date.now());
+    if (process.env.FAKE_MP4) fs.copyFileSync(process.env.FAKE_MP4, render); else fs.writeFileSync(render, 'VIDEO-' + Date.now());
     const force = process.env.FAKE_RECETTE === 'faux' ? 1.4 : 1.2;
     fs.writeFileSync(path.join(proj, '.montage', 'result.json'), JSON.stringify({ render,
       notes: notes.map(n => ({ id: n.id, state: 'fait', question: null, recette: process.env.FAKE_RECETTE === 'aucune' ? undefined : { ops: [{ outil: 'zoom', t: n.start, force }] } })) }));
@@ -37,7 +37,7 @@ process.stdin.on('end', () => {
   }
   const render = path.join(proj, 'output', 'rendu.mp4');
   fs.mkdirSync(path.dirname(render), { recursive: true });
-  fs.writeFileSync(render, 'VIDEO-' + Date.now());
+  if (process.env.FAKE_MP4) fs.copyFileSync(process.env.FAKE_MP4, render); else fs.writeFileSync(render, 'VIDEO-' + Date.now());
   const result = {
     render,
     notes: notes.map((n, i) => i === 1 ? { id: n.id, state: 'question', question: 'Tu veux le zoom sur le visage ou sur l\'image ?' } : { id: n.id, state: 'fait', question: null }),

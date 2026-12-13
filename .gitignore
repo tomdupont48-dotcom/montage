@@ -3,3 +3,4 @@ dist
 .superpowers
 app/node_modules
 app/dist
+ia-locale/

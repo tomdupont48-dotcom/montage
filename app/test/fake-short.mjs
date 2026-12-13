@@ -14,6 +14,6 @@ if (cmd === 'prepare') fs.writeFileSync(path.join(proj, 'assets/timeline.json'),
 if (cmd === 'all' && mode !== 'nomp4') {
   fs.mkdirSync(path.join(proj, 'output'), { recursive: true });
   fs.writeFileSync(path.join(proj, 'output', 'essai-poster.jpg'), 'x');
-  fs.writeFileSync(path.join(proj, 'output', 'essai.mp4'), 'mp4 ' + Date.now());
+  if (process.env.FAKE_MP4) fs.copyFileSync(process.env.FAKE_MP4, path.join(proj, 'output', 'essai.mp4')); else fs.writeFileSync(path.join(proj, 'output', 'essai.mp4'), 'mp4 ' + Date.now());
 }
 console.log('ok ' + cmd);
