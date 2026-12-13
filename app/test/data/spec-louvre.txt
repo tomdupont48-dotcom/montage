@@ -1,0 +1,75 @@
+// Short : « Les voleurs du Louvre sont en prison, mais les bijoux ont disparu ». Temps = SOURCE (assets/louvre.mov).
+// Image déjà assombrie dans la source (grade histoires). Tête en plein écran, illustrations sur verre.
+// Une seule prise gardée par phrase (la dernière complète), tout le reste coupé.
+// Beats :
+//  1. 7.6-11    hook : « 88 millions / jamais retrouvés », cadenas sur « prison », couronne + ? sur « disparu »
+//  2. 138.7-144.7 date, photo du Louvre la nuit, pastille « balcon »
+//  3. 174.4-179.7 « quelques minutes », compteur 88 M€, joyau
+//  4. 204.8-211.2 la couronne d'Eugénie, étiquette « Endommagée »
+//  5. 234.7-240.9 5 suspects arrêtés (coché), puis « 1 an après » / « 0 trace »
+//  6. 301.5-308  payoff : le Régent laissé sur place, compteur 41 M€, boom
+//  7. 347.9-352.9 la journaliste, bulle « cachés », clé
+//  8. 354.7-     la question, puis la carte abonnement
+const IC = n => `assets/icons/${n}.png`;
+const KEEP = [[7.62, 10.9], [138.66, 144.7], [174.36, 179.1], [204.82, 211.24], [234.7, 240.65], [301.6, 307.9], [347.85, 352.65], [354.8, 358.0]];
+const cut = []; let a = 0; for (const [x, y] of KEEP) { if (x > a) cut.push([a, x]); a = y; } cut.push([a, 360]);
+
+window.SPEC = {
+  title: 'Les bijoux du Louvre',
+  media: {},
+  cam: { crop: [135, 280, 720, 1280], eyes: [360, 470] },
+  cut,
+  layout: { keys: [[0, 0]] },
+  zoom: { drift: .012, keys: [[0, 1], [9.4, 1.2, 400], [138.6, 1.08, 400], [143.4, 1.22, 400], [174.3, 1, 400], [176.45, 1.2, 400],
+    [204.8, 1.1, 400], [208.9, 1.28, 400], [234.7, 1, 400], [238.1, 1.18, 400], [301.4, 1.06, 400], [303.1, 1.18, 400], [305.7, 1.32, 400],
+    [347.8, 1, 400], [350.3, 1.15, 400], [354.75, 1.25, 400], [356.9, 1, 400]] },
+  shake: { keys: [[305.69, 18, .45]] },
+  actors: [],
+
+  scenes: [
+    // 1. hook : l'accroche en 2 lignes + la couronne
+    { type: 'board', layer: 'over', from: 7.62, to: 11.05, pre: .4, push: 0, items: [
+      { k: 'label', text: '88 millions d\'euros\njamais retrouvés', size: 70, bg: '#F4E6D4', color: '#1A1410', x: 540, y: 330, at: 7.62, shown: true, rot: -.03 },
+      { k: 'img', img: 'assets/images/couronne.jpg', s: 300, r: 18, frame: 10, x: 830, y: 720, at: 9.4, pop: .6, rot: .05 },
+    ] },
+    // 2. 88 millions
+    { type: 'board', layer: 'over', from: 176.3, to: 179.7, push: 0, items: [
+      { k: 'label', text: '88 M€', size: 120, bg: 'blue', x: 540, y: 340, at: 176.45, pop: .5, rot: -.04 },
+    ] },
+    // 3. la couronne endommagée
+    { type: 'board', layer: 'over', from: 206.7, to: 211.24, push: 0, items: [
+      { k: 'img', img: 'assets/images/couronne.jpg', s: 440, r: 20, frame: 12, x: 540, y: 400, at: 206.75, pop: .7, rot: .03,
+        rotKeys: [[206.75, .03], [208.9, .22]] },
+      { k: 'label', text: 'Endommagée', size: 66, bg: '#E5322D', color: '#FFFFFF', x: 540, y: 660, at: 210.42, rot: -.05, pop: .6 },
+    ] },
+    // 4. payoff : le Régent laissé sur place
+    { type: 'board', layer: 'over', from: 305.2, to: 308.05, push: 0, items: [
+      { k: 'img', img: 'assets/images/regent.jpg', s: 440, r: 20, frame: 12, x: 540, y: 380, at: 305.25, pop: .6, rot: -.04 },
+      { k: 'label', text: '41 M€', size: 96, bg: 'blue', x: 800, y: 610, at: 305.69, pop: .5, rot: .06 },
+    ] },
+    // 5. la question
+    { type: 'board', layer: 'over', from: 355.1, to: 356.9, push: 0, items: [
+      { k: 'label', text: 'On les retrouvera ?', size: 66, bg: '#F4E6D4', color: '#1A1410', x: 540, y: 320, at: 355.2, rot: -.03, pop: .7 },
+    ] },
+    { type: 'cta', layer: 'over', from: 356.9, clickAt: 357.55, y: 1420 },
+  ],
+
+  music: { bed: 'thriller', offset: 4 },
+  sfx: {
+    swish: 0, accents: 0, strike: 0,
+    extra: [[176.45, 'pop', -8], [210.42, 'thud', -6]],
+    files: [
+      { at: 7.62, src: 'assets/sfx/zhhh.mp3', gain: -12 },
+      { at: 305.69, src: 'assets/sfx/impact-boom.mp3', peak: true, gain: -9 },
+    ],
+  },
+
+  captions: {
+    style: 'band', bg: 'none', font: 'Poppins', weight: 600, size: 58, upper: false, maxWords: 4,
+    color: '#F6EBDD', hi: '#F2B48C', shadow: true,
+    replace: [['loup', 'Louvre']],
+    emph: ['disparu.', '88', 'Eugénie', 'endommagée', 'trace', '41', 'caché'],
+    hide: [[356.9, 999]],
+    yKeys: [[0, 1400]],
+  },
+};
