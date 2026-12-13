@@ -3,21 +3,15 @@ const { app, BrowserWindow, ipcMain, dialog, protocol, shell } = require('electr
 const fs = require('node:fs');
 const path = require('node:path');
 const { Readable } = require('node:stream');
-const store = require('./lib/store');
-const project = require('./lib/project');
-const media = require('./lib/media');
 const job = require('./lib/job');
-const send = require('./lib/send');
-const feedback = require('./lib/feedback');
-const iaPanel = require('./lib/ia/panel');
-const iaLib = require('./lib/ia/library');
+const { createActions } = require('./lib/actions');
+const telephone = require('./lib/remote/telephone');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'montage', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, bypassCSP: true } },
 ]);
 
 const MIME = { '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.mov': 'video/quicktime', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4' };
-const fileUrl = p => `montage://f/${encodeURIComponent(p)}`;
 
 // Sert les fichiers locaux, avec les requêtes Range pour pouvoir parcourir la vidéo.
 function serveFile(request) {
@@ -41,96 +35,29 @@ function serveFile(request) {
   return new Response(Readable.toWeb(fs.createReadStream(p)), { headers: { 'Content-Type': type, 'Content-Length': String(st.size), 'Accept-Ranges': 'bytes' } });
 }
 
-const stateFile = () => path.join(app.getPath('userData'), 'state.json');
-const loadState = () => store.readJson(stateFile(), {});
-const saveState = s => { fs.mkdirSync(path.dirname(stateFile()), { recursive: true }); store.writeJson(stateFile(), { ...loadState(), ...s }); };
-
-let win;
-
-async function openProject(dir) {
-  job.recoverStaleLock(dir);
-  const scan = project.scanProject(dir);
-  if (!project.listVersions(dir).length && scan.renders.length === 1 && !job.isRunning(dir)) {
-    project.registerVersion(dir, scan.renders[0], []);
-    project.setTrackedRender(dir, scan.renders[0]);
-  }
-  if (!job.isRunning(dir)) project.syncTracked(dir);
-  saveState({ lastProject: dir });
-  return {
-    dir, name: path.basename(dir), scan,
-    versions: project.listVersions(dir).map(v => ({ ...v, url: fileUrl(v.file) })),
-    tracked: project.trackedRender(dir),
-    notes: store.loadNotes(dir),
-    words: project.loadWords(dir),
-    claudeFound: !!job.findClaude(),
-    running: job.isRunning(dir),
-  };
-}
+let win, actions, remote = null, remoteError = null;
+const emit = (type, ...args) => {
+  if (win && !win.isDestroyed()) win.webContents.send(type, ...args);
+  if (remote) remote.broadcast(type, ...args);
+};
 
 function registerIpc() {
-  ipcMain.handle('choose-folder', async () => {
-    const r = await dialog.showOpenDialog(win, { title: 'Choisir le dossier du projet', properties: ['openDirectory'] });
-    return r.canceled ? null : r.filePaths[0];
+  actions = createActions({
+    userData: app.getPath('userData'), emit,
+    pc: {
+      chooseFolder: async () => { const r = await dialog.showOpenDialog(win, { title: 'Choisir le dossier du projet', properties: ['openDirectory'] }); return r.canceled ? null : r.filePaths[0]; },
+      openPath: p => shell.openPath(p), showItemInFolder: p => shell.showItemInFolder(p),
+    },
   });
-  ipcMain.handle('last-project', () => {
-    const p = loadState().lastProject;
-    return p && fs.existsSync(p) ? p : null;
-  });
-  ipcMain.handle('open-project', (_e, dir) => openProject(dir));
-  ipcMain.handle('choose-render', (_e, dir, file) => {
-    project.registerVersion(dir, file, []);
-    project.setTrackedRender(dir, file);
-    return openProject(dir);
-  });
-  ipcMain.handle('get-media', async (_e, dir, file) => {
-    const info = await media.probe(file);
-    const proxy = await media.ensureProxy(dir, file);
-    const [thumbs, waveform] = await Promise.all([media.ensureThumbs(dir, file), media.ensureWaveform(dir, file)]);
-    return { proxyUrl: fileUrl(proxy), probe: info, thumbs: { ...thumbs, url: fileUrl(thumbs.sprite) }, waveform };
-  });
-  ipcMain.handle('rush-thumb', async (_e, dir, file) => {
-    const info = await media.probe(file);
-    const t = await media.ensureThumbs(dir, file, { every: Math.max(0.5, info.duration) });
-    return { duration: info.duration, url: fileUrl(t.sprite), w: t.w, h: t.h };
-  });
-  ipcMain.handle('add-note', (_e, dir, note) => store.addNote(dir, note));
-  ipcMain.handle('update-note', (_e, dir, id, patch) => store.updateNote(dir, id, patch));
-  ipcMain.handle('delete-note', (_e, dir, id) => store.deleteNote(dir, id));
-  ipcMain.handle('list-notes', (_e, dir) => store.loadNotes(dir));
-  ipcMain.handle('start-job', (_e, dir, opts = {}) => {
-    const { done } = send.startSend(dir, { rushes: opts.rushes || null, onLog: s => win && win.webContents.send('job-log', dir, s) });
-    done.then(r => win && win.webContents.send('job-done', dir, r));
-    return true;
-  });
-  ipcMain.handle('stop-job', (_e, dir) => job.stopJob(dir));
-  ipcMain.handle('note-verdict', (_e, dir, id, v) => feedback.setVerdict(dir, id, v));
-  ipcMain.handle('ia-status', () => iaPanel.iaStatus());
-  ipcMain.handle('ia-settings-get', () => iaPanel.loadSettings(iaLib.defaultIaDir()));
-  ipcMain.handle('ia-settings-set', (_e, patch) => iaPanel.saveSettings(iaLib.defaultIaDir(), patch));
-  ipcMain.handle('ia-tools', () => iaPanel.iaTools());
-  ipcMain.handle('ia-preferences', () => iaLib.listPreferences(iaLib.defaultIaDir()));
-  ipcMain.handle('ia-delete-preference', (_e, id) => iaLib.deletePreference(iaLib.defaultIaDir(), id));
-  const iaChat = require('./lib/ia/chat');
-  const iaMem = require('./lib/ia/memoire');
-  ipcMain.handle('ia-chat', (_e, projectDir, o) => iaChat.chat({ projectDir, iaDir: iaLib.defaultIaDir(), settings: iaPanel.loadSettings(iaLib.defaultIaDir()), ...o }));
-  ipcMain.handle('ia-chat-history', (_e, projectDir) => iaChat.loadHistory(projectDir));
-  ipcMain.handle('ia-chat-claude', (_e, projectDir, o) => iaChat.versClaude(projectDir, o));
-  ipcMain.handle('ia-memoire-list', () => iaMem.listMemoire(iaLib.defaultIaDir()));
-  ipcMain.handle('ia-memoire-save', (_e, m) => iaMem.saveMemoire(iaLib.defaultIaDir(), m));
-  ipcMain.handle('ia-memoire-delete', (_e, name) => iaMem.deleteMemoire(iaLib.defaultIaDir(), name));
-  ipcMain.handle('ia-pull-model', async () => {
-    try { await iaPanel.pullModels(undefined, p => win && win.webContents.send('ia-pull-progress', p)); return { ok: true }; }
-    catch (e) { return { ok: false, error: e.message }; }
-  });
-  ipcMain.handle('open-log', (_e, p) => shell.openPath(p));
-  ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
+  for (const [name, fn] of Object.entries(actions)) if (!name.startsWith('_')) ipcMain.handle(name, (_e, ...a) => fn(...a));
+  telephone.register({ ipcMain, actions, userData: app.getPath('userData'), setRemote: (r, e) => { remote = r; remoteError = e; } });
 }
 
 if (process.env.MONTAGE_USERDATA) app.setPath('userData', process.env.MONTAGE_USERDATA);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-app.on('before-quit', () => job.stopAll());
+app.on('before-quit', () => { job.stopAll(); if (remote) remote.close(); });
 
 app.whenReady().then(() => {
   protocol.handle('montage', serveFile);

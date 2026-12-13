@@ -1,0 +1,108 @@
+// Toutes les actions de l'appli, une seule table : la fenêtre du PC (IPC) et le téléphone les appellent pareil.
+const fs = require('node:fs');
+const path = require('node:path');
+const store = require('./store');
+const project = require('./project');
+const media = require('./media');
+const job = require('./job');
+const send = require('./send');
+const feedback = require('./feedback');
+const iaPanel = require('./ia/panel');
+const iaLib = require('./ia/library');
+const iaChat = require('./ia/chat');
+const iaMem = require('./ia/memoire');
+
+const fileUrl = p => `montage://f/${encodeURIComponent(p)}`;
+
+// pc = { userData, chooseFolder(), openPath(p), showItemInFolder(p) } ; emit(type, ...args) prévient la fenêtre et les téléphones.
+function createActions({ userData, pc = {}, emit = () => {} }) {
+  const stateFile = path.join(userData, 'state.json');
+  const loadState = () => store.readJson(stateFile, {});
+  const saveState = s => { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); store.writeJson(stateFile, { ...loadState(), ...s }); };
+  const ia = () => iaLib.defaultIaDir();
+
+  function remember(dir) {
+    const recents = [dir, ...(loadState().recents || []).filter(d => d !== dir)].slice(0, 15);
+    saveState({ lastProject: dir, recents });
+  }
+
+  async function openProject(dir) {
+    job.recoverStaleLock(dir);
+    const scan = project.scanProject(dir);
+    if (!project.listVersions(dir).length && scan.renders.length === 1 && !job.isRunning(dir)) {
+      project.registerVersion(dir, scan.renders[0], []);
+      project.setTrackedRender(dir, scan.renders[0]);
+    }
+    if (!job.isRunning(dir)) project.syncTracked(dir);
+    remember(dir);
+    return {
+      dir, name: path.basename(dir), scan,
+      versions: project.listVersions(dir).map(v => ({ ...v, url: fileUrl(v.file) })),
+      tracked: project.trackedRender(dir),
+      notes: store.loadNotes(dir),
+      words: project.loadWords(dir),
+      claudeFound: !!job.findClaude(),
+      running: job.isRunning(dir),
+    };
+  }
+
+  const recents = () => {
+    const st = loadState();
+    const list = st.recents || (st.lastProject ? [st.lastProject] : []);
+    return list.filter(d => fs.existsSync(d)).map(dir => ({ dir, name: path.basename(dir), running: job.isRunning(dir) }));
+  };
+
+  return {
+    'choose-folder': () => pc.chooseFolder ? pc.chooseFolder() : null,
+    'last-project': () => { const p = loadState().lastProject; return p && fs.existsSync(p) ? p : null; },
+    'list-recents': recents,
+    'open-project': dir => openProject(dir),
+    'choose-render': (dir, file) => { project.registerVersion(dir, file, []); project.setTrackedRender(dir, file); return openProject(dir); },
+    'get-media': async (dir, file) => {
+      const info = await media.probe(file);
+      const proxy = await media.ensureProxy(dir, file);
+      const [thumbs, waveform] = await Promise.all([media.ensureThumbs(dir, file), media.ensureWaveform(dir, file)]);
+      return { proxyUrl: fileUrl(proxy), probe: info, thumbs: { ...thumbs, url: fileUrl(thumbs.sprite) }, waveform };
+    },
+    'rush-thumb': async (dir, file) => {
+      const info = await media.probe(file);
+      const t = await media.ensureThumbs(dir, file, { every: Math.max(0.5, info.duration) });
+      return { duration: info.duration, url: fileUrl(t.sprite), w: t.w, h: t.h };
+    },
+    'add-note': (dir, note) => store.addNote(dir, note),
+    'update-note': (dir, id, patch) => store.updateNote(dir, id, patch),
+    'delete-note': (dir, id) => store.deleteNote(dir, id),
+    'list-notes': dir => store.loadNotes(dir),
+    'start-job': (dir, opts = {}) => {
+      const { done } = send.startSend(dir, { rushes: opts.rushes || null, onLog: s => emit('job-log', dir, s) });
+      done.then(r => emit('job-done', dir, r));
+      emit('job-start', dir);
+      return true;
+    },
+    'stop-job': dir => job.stopJob(dir),
+    'note-verdict': (dir, id, v) => feedback.setVerdict(dir, id, v),
+    'ia-status': () => iaPanel.iaStatus(),
+    'ia-settings-get': () => iaPanel.loadSettings(ia()),
+    'ia-settings-set': patch => iaPanel.saveSettings(ia(), patch),
+    'ia-tools': () => iaPanel.iaTools(),
+    'ia-preferences': () => iaLib.listPreferences(ia()),
+    'ia-delete-preference': id => iaLib.deletePreference(ia(), id),
+    'ia-chat': (projectDir, o) => iaChat.chat({ projectDir, iaDir: ia(), settings: iaPanel.loadSettings(ia()), ...o }),
+    'ia-chat-history': projectDir => iaChat.loadHistory(projectDir),
+    'ia-chat-claude': (projectDir, o) => iaChat.versClaude(projectDir, o),
+    'ia-memoire-list': () => iaMem.listMemoire(ia()),
+    'ia-memoire-save': m => iaMem.saveMemoire(ia(), m),
+    'ia-memoire-delete': name => iaMem.deleteMemoire(ia(), name),
+    'ia-pull-model': async () => {
+      try { await iaPanel.pullModels(undefined, p => emit('ia-pull-progress', p)); return { ok: true }; }
+      catch (e) { return { ok: false, error: e.message }; }
+    },
+    'open-log': p => pc.openPath && pc.openPath(p),
+    'reveal': p => pc.showItemInFolder && pc.showItemInFolder(p),
+    // Interne : pour le serveur du téléphone.
+    _recentDirs: () => recents().map(r => r.dir),
+    _state: loadState, _saveState: saveState,
+  };
+}
+
+module.exports = { createActions, fileUrl };
