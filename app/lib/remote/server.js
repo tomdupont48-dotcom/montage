@@ -45,7 +45,7 @@ function startRemote({ port = 47800, host = '0.0.0.0', actions, appareilsFile, a
     if (p.startsWith('/p/')) {
       const token = appareils.pair(appareilsFile, decodeURIComponent(p.slice(3)), /iPhone/.test(req.headers['user-agent'] || '') ? 'iPhone' : 'Téléphone');
       if (!token) return page(res, 410, 'Ce lien a déjà servi ou a expiré.<br><br>Sur le PC, dans Montage, bouton <b>Téléphone</b> → <b>Nouveau QR code</b>, puis scanne-le.');
-      res.writeHead(302, { location: '/#t=' + token }); return res.end();
+      res.writeHead(302, { location: '/?t=' + token }); return res.end();
     }
     if (p.startsWith('/api/') || p === '/events' || p.startsWith('/f/')) {
       if (!appareils.check(appareilsFile, tokenOf(req, u))) { res.writeHead(401, { 'content-type': 'application/json' }); return res.end('{"ok":false,"error":"appareil_inconnu"}'); }

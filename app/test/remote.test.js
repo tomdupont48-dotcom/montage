@@ -34,7 +34,7 @@ async function setup(extra = {}) {
 async function paired(s) {
   const code = appareils.newCode(s.file);
   const r = await req(s.port, 'GET', '/p/' + code);
-  return /#t=([\w-]+)/.exec(r.headers.location)[1];
+  return /[?]t=([\w-]+)/.exec(r.headers.location)[1];
 }
 
 test('jumelage : le lien marche une seule fois, puis refusé ; code expiré refusé', async () => {
@@ -42,7 +42,7 @@ test('jumelage : le lien marche une seule fois, puis refusé ; code expiré refu
   try {
     const code = appareils.newCode(s.file);
     const r1 = await req(s.port, 'GET', '/p/' + code);
-    assert.strictEqual(r1.status, 302); assert.match(r1.headers.location, /^\/#t=[\w-]{30,}/);
+    assert.strictEqual(r1.status, 302); assert.match(r1.headers.location, /^\/[?]t=[\w-]{30,}/);
     const r2 = await req(s.port, 'GET', '/p/' + code);
     assert.strictEqual(r2.status, 410); assert.match(r2.body, /Nouveau QR code/);
     const c2 = appareils.newCode(s.file, { now: Date.now() - 11 * 60000 });
