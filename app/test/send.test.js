@@ -329,3 +329,16 @@ test('deux notes faites par Claude dans le même envoi : les deux recettes juste
     assert.ok(cl.every(e => e.verifie === true));
   } finally { await f.close(); }
 });
+
+test('Claude reçoit la mémoire de l’IA locale', async () => {
+  const m = require('../lib/ia/memoire');
+  const { d, iaDir } = setup();
+  m.saveMemoire(iaDir, { description: 'Le pop toujours discret', type: 'gout' });
+  const f = await startFake({ reply });
+  try {
+    store.addNote(d, { version: 1, start: 8, text: 'CLAUDE carte' });
+    assert.ok((await send(d, iaDir, f)).ok);
+    const prompt = fs.readFileSync(path.join(d, '.montage', 'prompt.txt'), 'utf8');
+    assert.match(prompt, /Sa mémoire/); assert.match(prompt, /Le pop toujours discret/);
+  } finally { await f.close(); }
+});

@@ -1,6 +1,7 @@
 // Le passage de l'IA locale : pour chaque note, elle fait, fait en partie, ou passe la main à Claude.
 const ollama = require('./ollama');
 const lib = require('./library');
+const memoire = require('./memoire');
 const { validateOp, describeTools } = require('./registry');
 const { srcToOut } = require('./timemap');
 
@@ -65,7 +66,7 @@ function exampleText(e) {
   return `Exemple (${who}${v}) — consigne « ${e.consigne} » → ${rep(e.ops)}`;
 }
 
-function systemPrompt({ tools, ctx, examples, prefs }) {
+function systemPrompt({ tools, ctx, examples, prefs, iaDir: iaDirOf }) {
   const L = [
     "Tu es l'IA de montage de Tom, dans son appli « Montage ». Tu modifies ses vidéos UNIQUEMENT avec les outils ci-dessous, en répondant par des opérations JSON. L'appli les vérifie et les applique.",
     '', `Outils (type de projet : ${ctx.kind}) :`, describeTools(tools, ctx.kind),
@@ -79,6 +80,10 @@ function systemPrompt({ tools, ctx, examples, prefs }) {
     '{"etat": "fait" | "partiel" | "inconnu", "ops": [{"outil": "<nom>", ...paramètres}], "reste": "ce qui reste à faire (si partiel)", "raison": "pourquoi tu ne sais pas (si inconnu)", "confiance": 0.0 à 1.0}',
     '', 'Goûts connus de Tom :', ...GOUTS.map(g => '- ' + g),
   ];
+  const mem = memoire.memoireText(iaDirOf);
+  if (mem) L.push('', "TA MÉMOIRE (ce que Tom t'a demandé de retenir ; respecte-la) :", mem);
+  const cg = memoire.claudeGouts();
+  if (cg.length) L.push('', 'Goûts de Tom retenus par Claude :', ...cg.map(g => '- ' + g));
   if (prefs.length) L.push('', "Ce qu'on a compris de ses goûts à partir de ses corrections (tendances, pas des règles absolues) :", ...prefs.map(p => '- ' + p.texte));
   if (examples.length) L.push('', 'Exemples de notes passées qui ressemblent à celle-ci :', ...examples.map(e => '- ' + exampleText(e)));
   return L.join('\n');
@@ -119,7 +124,7 @@ async function localPass({ notes, tools, ctx, iaDir = lib.defaultIaDir(), ollama
     let vecteur = null;
     if (o.embedModel) { const v = await ollama.embed(o.base, o.embedModel, [consigne]); vecteur = v && v[0]; }
     const examples = lib.similar(iaDir, { consigne, kind: ctx.kind, vecteur }, 6);
-    const system = systemPrompt({ tools: kindTools, ctx, examples, prefs });
+    const system = systemPrompt({ tools: kindTools, ctx, examples, prefs, iaDir });
     const user0 = userPrompt(n, ctx, mode);
     let user = user0, r = null, conf = 0, ok = false;
     for (let essai = 0; essai < 2 && !ok; essai++) {

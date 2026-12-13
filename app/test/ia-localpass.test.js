@@ -128,3 +128,20 @@ test('note à un instant : chaque mot proche avec son instant, et l’instant de
     assert.match(user, /4,14 voleurs|4\.14 voleurs/);
     assert.match(user, /t = 4(,|\.)00/);
   }));
+
+test('le message système contient sa mémoire et les goûts retenus par Claude', async () => {
+  const m = require('../lib/ia/memoire');
+  const iaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ia-'));
+  m.saveMemoire(iaDir, { description: 'Le pop toujours discret', type: 'gout', comment: 'gain -16' });
+  const cm = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-'));
+  fs.writeFileSync(path.join(cm, 'a.md'), '---\nname: a\ndescription: "Fins avec Abonne-toi gros"\nmetadata:\n  type: feedback\n---\n');
+  process.env.MONTAGE_CLAUDE_MEMORY = cm;
+  try {
+    await withFake({ etat: 'fait', ops: [{ outil: 'zoom', t: 3, force: 1.2 }], confiance: 0.9 }, async f => {
+      await run(f, [note()], { iaDir });
+      const sys = f.requests.find(q => /chat/.test(q.url)).body.messages[0].content;
+      assert.match(sys, /Le pop toujours discret/); assert.match(sys, /gain -16/);
+      assert.match(sys, /- Fins avec Abonne-toi gros/);
+    });
+  } finally { delete process.env.MONTAGE_CLAUDE_MEMORY; }
+});

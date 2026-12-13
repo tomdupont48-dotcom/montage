@@ -83,7 +83,7 @@ function claudeGouts(dir = CLAUDE_MEMORY()) {
     try {
       const text = fs.readFileSync(path.join(dir, f), 'utf8');
       const p = parse(text);
-      if (p && /^\s*type:\s*feedback\s*$/m.test(text) && p.head.description) out.push(p.head.description);
+      if (p && /^\s*type:\s*feedback\s*$/m.test(text) && p.head.description) out.push(p.head.description.replace(/^["']|["']$/g, ''));
     } catch {}
   }
   return out;
