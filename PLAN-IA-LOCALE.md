@@ -121,7 +121,7 @@
   - `addExample(iaDir, ex) -> id` ; `ex = { projet, kind, consigne, contexte: {mots, t, reglages}, ops, auteur:'ia'|'claude', verifie: boolean, verdict:null|'bon'|'pas_bon', raison:null, correction:null|{ops, auteur}, vecteur?:number[] }` dans `exemples.jsonl` ;
   - `updateExample(iaDir, id, patch)` ;
   - `similar(iaDir, {consigne, kind, vecteur?}, n=6) -> ex[]` : cosinus si vecteurs, sinon mots communs (minuscules, sans accents, mots ≥3 lettres) ; même `kind` d'abord ; garantit jusqu'à 2 exemples « corrigés » (verdict `pas_bon` avec correction) s'il en existe de proches ; `verifie:false` pèse ×0.5 ;
-  - `stats(iaDir) -> {faites, bons, pasBons}` (auteur `ia`) ;
+  - `stats(iaDir) -> {faites, bons, pasBons, autonomie}` (auteur `ia`) ; `autonomie` = part des notes des 30 derniers jours faites par l'IA locale seule, sans Claude (en %) ;
   - `derivePreferences(iaDir)` : pour chaque couple (outil, paramètre numérique), si ≥3 exemples `pas_bon` avec correction sur le même outil ont la valeur corrigée du même côté (toutes plus basses ou toutes plus hautes), écrit `{id, texte:'Tom préfère plutôt un <param> plus <faible|fort> pour « <outil> » (ex. <ia> → <claude>)', appuis:[ids]}` dans `preferences.json`. Ne retire jamais d'outil, ne touche jamais aux exemples ;
   - `listPreferences`, `deletePreference(iaDir, id)` (une préférence effacée n'est pas recréée par les mêmes appuis : liste `effacees`).
 
@@ -235,7 +235,7 @@
 - Consumes: Tasks 4, 5, 8, 9, 10.
 - Produces, à l'écran :
   - sur chaque note faite : badge **IA locale** ou **Claude** ; boutons **👍 Bon** / **👎 Pas bon** ; 👎 ouvre une case « Qu'est-ce qui ne va pas ? » (une phrase, Entrée pour valider) ; une note passée à Claude par l'IA montre sa raison en petit (« L'IA locale : il me manque un outil pour … ») ;
-  - en haut : compteur « IA locale : 12 notes faites, 9 👍 » ;
+  - en haut : compteur « IA locale : 12 notes faites, 9 👍 — 70 % sans Claude ce mois-ci » (l'indépendance qui monte) ;
   - panneau « IA locale » (bouton dans la barre) : interrupteur Activée/Coupée ; état d'Ollama (« prête », « pas installée », « modèle manquant » avec bouton **Télécharger le modèle (≈5 Go)** et barre de progression) ; « Ses outils » (actifs, et inactifs avec la raison) ; « Ce qu'elle a compris de tes goûts » (préférences, chacune avec **Effacer**).
   - le journal de l'envoi montre « IA locale : 3 notes faites, 1 passée à Claude ».
 
