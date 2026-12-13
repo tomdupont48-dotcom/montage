@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('montage', {
   telSet: actif => inv('tel-set', actif),
   telNewCode: ip => inv('tel-new-code', ip),
   telRevoke: id => inv('tel-revoke', id),
+  onNotesChanged: cb => ipcRenderer.on('notes-changed', (_e, dir) => cb(dir)),
   onJobStart: cb => ipcRenderer.on('job-start', (_e, dir) => cb(dir)),
   openLog: p => inv('open-log', p),
   reveal: p => inv('reveal', p),

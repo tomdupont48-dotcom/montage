@@ -281,6 +281,7 @@ function listen() {
   es.onmessage = async e => {
     const { type, args } = JSON.parse(e.data);
     if (!project || args[0] !== project.dir) return;
+    if (type === 'notes-changed' && $('sheet').hidden) { refreshNotes(); return; }
     if (type === 'job-start') { running = true; $('status').textContent = 'Travail en cours…'; refreshNotes(); }
     if (type === 'job-log') {
       const last = String(args[1]).split('\n').map(s => s.trim()).filter(s => s && !s.startsWith('{')).pop();

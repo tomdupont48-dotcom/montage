@@ -52,6 +52,7 @@ function createActions({ userData, pc = {}, emit = () => {} }) {
     return list.filter(d => fs.existsSync(d)).map(dir => ({ dir, name: path.basename(dir), running: job.isRunning(dir) }));
   };
 
+  const changed = (dir, v) => { emit('notes-changed', dir); return v; };
   return {
     'choose-folder': () => pc.chooseFolder ? pc.chooseFolder() : null,
     'last-project': () => { const p = loadState().lastProject; return p && fs.existsSync(p) ? p : null; },
@@ -69,9 +70,9 @@ function createActions({ userData, pc = {}, emit = () => {} }) {
       const t = await media.ensureThumbs(dir, file, { every: Math.max(0.5, info.duration) });
       return { duration: info.duration, url: fileUrl(t.sprite), w: t.w, h: t.h };
     },
-    'add-note': (dir, note) => store.addNote(dir, note),
-    'update-note': (dir, id, patch) => store.updateNote(dir, id, patch),
-    'delete-note': (dir, id) => store.deleteNote(dir, id),
+    'add-note': (dir, note) => changed(dir, store.addNote(dir, note)),
+    'update-note': (dir, id, patch) => changed(dir, store.updateNote(dir, id, patch)),
+    'delete-note': (dir, id) => changed(dir, store.deleteNote(dir, id)),
     'list-notes': dir => store.loadNotes(dir),
     'start-job': (dir, opts = {}) => {
       const { done } = send.startSend(dir, { rushes: opts.rushes || null, onLog: s => emit('job-log', dir, s) });
@@ -80,16 +81,16 @@ function createActions({ userData, pc = {}, emit = () => {} }) {
       return true;
     },
     'stop-job': dir => job.stopJob(dir),
-    'note-verdict': (dir, id, v) => feedback.setVerdict(dir, id, v),
+    'note-verdict': (dir, id, v) => changed(dir, feedback.setVerdict(dir, id, v)),
     'ia-status': () => iaPanel.iaStatus(),
     'ia-settings-get': () => iaPanel.loadSettings(ia()),
     'ia-settings-set': patch => iaPanel.saveSettings(ia(), patch),
     'ia-tools': () => iaPanel.iaTools(),
     'ia-preferences': () => iaLib.listPreferences(ia()),
     'ia-delete-preference': id => iaLib.deletePreference(ia(), id),
-    'ia-chat': (projectDir, o) => iaChat.chat({ projectDir, iaDir: ia(), settings: iaPanel.loadSettings(ia()), ...o }),
+    'ia-chat': async (projectDir, o) => { const r = await iaChat.chat({ projectDir, iaDir: ia(), settings: iaPanel.loadSettings(ia()), ...o }); if (r.notes && r.notes.length) emit('notes-changed', projectDir); return r; },
     'ia-chat-history': projectDir => iaChat.loadHistory(projectDir),
-    'ia-chat-claude': (projectDir, o) => iaChat.versClaude(projectDir, o),
+    'ia-chat-claude': (projectDir, o) => changed(projectDir, iaChat.versClaude(projectDir, o)),
     'ia-memoire-list': () => iaMem.listMemoire(ia()),
     'ia-memoire-save': m => iaMem.saveMemoire(ia(), m),
     'ia-memoire-delete': name => iaMem.deleteMemoire(ia(), name),

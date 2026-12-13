@@ -15,6 +15,7 @@
   <div class="spacer"></div>
   <div id="ia-counter" title="Ce que l'IA locale fait seule, sans Claude"></div>
   <button id="btn-ia" class="ghost" title="IA locale">IA locale</button>
+  <button id="btn-tel" class="ghost" title="Utiliser Montage depuis ton iPhone">Téléphone</button>
   <div id="status"></div>
   <button id="btn-stop" class="ghost danger" hidden>Arrêter</button>
   <button id="btn-send" class="primary" disabled>Envoyer</button>
@@ -47,6 +48,22 @@
     <div id="ia-memoire"></div>
     <h3>Ce qu'elle a compris de tes goûts</h3>
     <div id="ia-prefs"></div>
+  </div>
+</aside>
+
+<aside id="tel-panel" hidden>
+  <div class="panel-head"><span>Téléphone</span><button id="tel-close" class="link">Fermer</button></div>
+  <div class="ia-body">
+    <label class="switch"><input type="checkbox" id="tel-actif"> <span>Accès depuis le téléphone</span></label>
+    <div id="tel-etat" class="ia-etat"></div>
+    <div id="tel-qr-box" hidden>
+      <img id="tel-qr" alt="QR code">
+      <div class="hint">Scanne-le avec l'appareil photo de l'iPhone (valable <span id="tel-exp"></span> min, une seule fois). Puis dans Safari : <b>Partager → « Sur l'écran d'accueil »</b>.</div>
+      <div id="tel-url" class="hint mono"></div>
+      <div class="row"><select id="tel-ip"></select><button id="tel-new" class="ghost">Nouveau QR code</button></div>
+    </div>
+    <h3>Appareils reliés</h3>
+    <div id="tel-appareils"></div>
   </div>
 </aside>
 
@@ -113,6 +130,7 @@
 <script src="first-edit.js"></script>
 <script src="ia-panel.js"></script>
 <script src="chat.js"></script>
+<script src="telephone.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

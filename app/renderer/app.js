@@ -5,6 +5,7 @@ const timeline = createTimeline($('timeline'));
 let project = null, current = null, running = false, media = null, logBuf = '', chatPending = null;
 
 const iaPanel = createIaPanel({ onChange: () => refreshUi() });
+const telPanel = createTelPanel();
 
 const chat = createChat({
   getProject: () => project,
@@ -134,10 +135,11 @@ function refreshUi() {
 // ---------- envoi à Claude ----------
 async function startJob(opts) {
   logBuf = ''; $('job-log').textContent = ''; $('job-text').textContent = 'Travail en cours…';
+  running = true;   // avant l'appel : l'événement « travail lancé » ne doit pas se croire venu du téléphone
   try {
     await api.startJob(project.dir, opts);
-    running = true;
   } catch (e) {
+    running = false;
     alert('Impossible de lancer le travail : ' + e.message.replace(/^.*Error: /, ''));
   }
   await refreshNotes();
@@ -183,6 +185,10 @@ api.onJobLog((dir, s) => {
     if (last) $('job-text').textContent = 'En cours… ' + (last.length > 110 ? last.slice(0, 110) + '…' : last);
   }
 });
+
+// Le téléphone (ou la conversation) a changé les notes / lancé un travail : on suit.
+api.onNotesChanged(async dir => { if (project && dir === project.dir && !notesPanel.composing) await refreshNotes(); });
+api.onJobStart(async dir => { if (project && dir === project.dir && !running) { running = true; $('job-log').textContent = ''; $('job-text').textContent = 'Travail en cours (lancé depuis le téléphone)…'; await refreshNotes(); } });
 
 api.onJobDone(async (dir, r) => {
   if (!project || dir !== project.dir) return;

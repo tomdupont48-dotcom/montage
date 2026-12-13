@@ -77,9 +77,16 @@ const PORT = 47000 + Math.floor(Math.random() * 900);
     await tel.fill('#sheet-text', 'CLAUDE carte animée');
     await tel.click('#sheet-ok');
     await tel.waitForFunction(() => /Envoyer \(2\)/.test(document.getElementById('send').textContent));
+    await pc.waitForFunction(() => /CLAUDE carte animée/.test(document.getElementById('notes-list').textContent), null, { timeout: 5000 });   // le PC suit
+    await pc.click('#btn-tel');
+    await pc.waitForFunction(() => /^data:image\/png/.test(document.getElementById('tel-qr').src), null, { timeout: 5000 });
+    assert.match(await pc.textContent('#tel-appareils'), /iPhone/);
+    await pc.screenshot({ path: path.join(shots, 'pc-panneau.png') });
+    await pc.click('#tel-close');
     await shot('tel-2-notes');
 
     await tel.click('#send');
+    await pc.waitForFunction(() => !document.getElementById('job-banner').hidden, null, { timeout: 10000 });   // le PC voit le travail lancé
     await tel.waitForFunction(() => /Nouvelle version : v2/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
     assert.match(await tel.textContent('#notes-list'), /IA locale/);
     assert.strictEqual(await tel.$$eval('#versions option', o => o.length), 2);
