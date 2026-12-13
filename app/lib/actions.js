@@ -102,6 +102,7 @@ function createActions({ userData, pc = {}, emit = () => {} }) {
     'reveal': p => pc.showItemInFolder && pc.showItemInFolder(p),
     // Interne : pour le serveur du téléphone.
     _recentDirs: () => recents().map(r => r.dir),
+    _remember: dir => remember(dir),
     _state: loadState, _saveState: saveState,
   };
 }
