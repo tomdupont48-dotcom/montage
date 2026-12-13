@@ -42,7 +42,7 @@ window.addEventListener('unhandledrejection', e => { if (/appareil_inconnu|Faile
 function offline(on) { $('offline').hidden = !on; }
 $('retry').addEventListener('click', () => boot());
 
-function show(screen) { for (const s of ['unpaired', 'projects', 'editor']) $(s).hidden = s !== screen; }
+function show(screen) { for (const s of ['unpaired', 'projects', 'new', 'editor']) $(s).hidden = s !== screen; }
 
 // ---------- état ----------
 let project = null, current = null, info = null, running = false, selected = null, sprite = null, chatBusy = false;
@@ -68,7 +68,8 @@ async function openProject(dir, keepVersion = false) {
   $('name').textContent = project.name;
   $('versions').replaceChildren(...project.versions.map(v => el('option', { value: v.n }, `v${v.n} · ${new Date(v.createdAt).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`)));
   const v = project.versions.find(x => x.n === keep) || project.versions[project.versions.length - 1];
-  if (v) { $('versions').value = v.n; await loadVersion(v); } else { current = null; $('loading').hidden = false; $('loading').textContent = 'Pas encore de vidéo : lance le premier montage depuis le PC.'; }
+  $('first').hidden = true;
+  if (v) { $('versions').value = v.n; await loadVersion(v); } else { current = null; player.removeAttribute('src'); showFirst(); }
   renderNotes(); refreshBar(); loadChat();
 }
 $('versions').addEventListener('change', () => loadVersion(project.versions.find(v => v.n === Number($('versions').value))));
@@ -84,6 +85,115 @@ async function loadVersion(v) {
   if (player.readyState >= 2) $('loading').hidden = true;
   drawStrip();
 }
+
+// ---------- premier montage ----------
+function showFirst() {
+  $('loading').hidden = true;
+  const n = (project.scan && project.scan.rushes || []).length;
+  $('first').hidden = false;
+  $('first-text').textContent = running ? 'Premier montage en cours… la vidéo apparaîtra ici.'
+    : n ? `Pas encore de vidéo montée. ${n} vidéo${n > 1 ? 's' : ''} brute${n > 1 ? 's' : ''} dans le projet.` : 'Pas encore de vidéo dans ce projet : ajoute-en une avec « + Vidéo ».';
+  $('first-ask').hidden = $('first-go').hidden = running || !n;
+}
+$('first-go').addEventListener('click', async () => {
+  const text = $('first-ask').value.trim();
+  if (text) await api('add-note', project.dir, { version: null, start: null, end: null, text });
+  $('first-ask').value = '';
+  await startJob();
+  showFirst();
+});
+
+// ---------- envoi de vidéos ----------
+const CHUNK = 8 * 1024 * 1024;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const mo = n => (n / 1048576).toFixed(n > 100 * 1048576 ? 0 : 1).replace('.', ',') + ' Mo';
+// Envoie un fichier par morceaux ; reprend où il en était si la connexion coupe.
+async function uploadFile(file, dir, mode, onProgress) {
+  const { id } = await api('upload-begin', { dir, filename: file.name, size: file.size, mode });
+  let offset = 0, essais = 0;
+  while (offset < file.size) {
+    onProgress(offset, file.size, essais ? 'Connexion perdue, je reprends…' : '');
+    try {
+      const r = await fetch('/up/' + id, { method: 'PUT', headers: { authorization: 'Bearer ' + token, 'x-offset': String(offset) }, body: file.slice(offset, Math.min(file.size, offset + CHUNK)) });
+      if (r.status === 401) { show('unpaired'); throw new Error('appareil_inconnu'); }
+      const j = await r.json();
+      if (r.ok || r.status === 409) { offset = j.offset; essais = 0; offline(false); continue; }
+      throw Object.assign(new Error(j.error || 'erreur ' + r.status), { fatal: true });
+    } catch (e) {
+      if (e.fatal || e.message === 'appareil_inconnu') throw e;
+      if (++essais > 60) throw new Error('la connexion ne revient pas');
+      offline(true); await wait(Math.min(10000, 1000 * essais));
+      try { offset = (await api('upload-status', id)).offset; } catch {}
+    }
+  }
+  onProgress(file.size, file.size, '');
+  return api('upload-finish', id);
+}
+function progressUi(box) {
+  return (label) => (done, total, extra) => {
+    box.hidden = false;
+    box.querySelector('.up-text').textContent = `${label} : ${mo(done)} / ${mo(total)} (${Math.floor(100 * done / total)} %)${extra ? ' — ' + extra : ''}`;
+    box.querySelector('.bar').style.width = (100 * done / total) + '%';
+  };
+}
+
+// Nouveau montage
+const pad = n => String(n).padStart(2, '0');
+$('new-btn').addEventListener('click', () => {
+  const d = new Date();
+  $('new-name').value = `short ${pad(d.getDate())}-${pad(d.getMonth() + 1)}`;
+  $('new-ask').value = ''; $('new-files').value = ''; $('new-picked').textContent = '';
+  $('new-progress').hidden = true; $('new-go').disabled = true; $('new-go').textContent = 'Envoyer et lancer';
+  show('new');
+});
+$('new-back').addEventListener('click', () => { if ($('new-go').dataset.busy) return; showProjects(); });
+$('new-pick').addEventListener('click', () => $('new-files').click());
+$('new-files').addEventListener('change', () => {
+  const f = [...$('new-files').files];
+  $('new-picked').textContent = f.map(x => `🎬 ${x.name} · ${mo(x.size)}`).join('\n');
+  $('new-go').disabled = !f.length;
+});
+$('new-go').addEventListener('click', async () => {
+  const files = [...$('new-files').files];
+  if (!files.length) return;
+  const btn = $('new-go'); btn.disabled = true; btn.dataset.busy = '1'; btn.textContent = 'Envoi en cours…';
+  const ui = progressUi($('new-progress'));
+  try {
+    const dir = await api('create-project', $('new-name').value.trim() || 'montage');
+    for (const [i, f] of files.entries()) await uploadFile(f, dir, 'projet', ui(files.length > 1 ? `Vidéo ${i + 1}/${files.length}` : 'Envoi'));
+    const text = $('new-ask').value.trim();
+    if (text) await api('add-note', dir, { version: null, start: null, end: null, text });
+    $('new-progress').querySelector('.up-text').textContent = 'Envoyé ! Je lance le montage…';
+    await openProject(dir);
+    await startJob();
+    showFirst();
+  } catch (e) {
+    if (e.message !== 'appareil_inconnu') alert("L'envoi n'a pas marché : " + e.message);
+    btn.disabled = false; btn.textContent = 'Réessayer';
+  } finally { delete btn.dataset.busy; }
+});
+
+// Ajouter une vidéo au projet ouvert
+$('add-video').addEventListener('click', () => $('add-files').click());
+$('add-files').addEventListener('change', async () => {
+  const f = $('add-files').files[0];
+  $('add-files').value = '';
+  if (!f) return;
+  $('add-video').disabled = true;
+  try {
+    const saved = await uploadFile(f, project.dir, 'ajout', progressUi($('add-progress'))('Ajout de ' + f.name));
+    $('add-progress').hidden = true;
+    const rel = saved.slice(project.dir.length + 1).replace(/\\/g, '/');
+    project = Object.assign(project, await api('open-project', project.dir));
+    if (!current) showFirst();
+    openSheet({ version: current ? current.n : null, start: null, end: null });
+    $('sheet-text').value = `Utilise la vidéo ${rel} `;
+    $('sheet-where').textContent = `Vidéo ajoutée (${rel}). Dis où l'utiliser — note générale :`;
+  } catch (e) {
+    $('add-progress').hidden = true;
+    if (e.message !== 'appareil_inconnu') alert("L'envoi n'a pas marché : " + e.message);
+  } finally { $('add-video').disabled = false; }
+});
 
 // ---------- bande de timeline au doigt ----------
 const strip = $('strip');

@@ -25,8 +25,25 @@
 </section>
 
 <section id="projects" class="screen" hidden>
-  <header class="bar"><span class="brand">Montage</span></header>
+  <header class="bar"><span class="brand">Montage</span><span class="grow"></span><button id="new-btn" class="primary">+ Nouveau montage</button></header>
   <div id="projects-list"></div>
+</section>
+
+<section id="new" class="screen" hidden>
+  <header class="bar"><button id="new-back" class="link">‹ Projets</button><span class="name">Nouveau montage</span></header>
+  <div class="form">
+    <label>1. Tes vidéos</label>
+    <input id="new-files" type="file" accept="video/*" multiple hidden>
+    <button id="new-pick" class="ghost wide">Choisir ou filmer une vidéo</button>
+    <div id="new-picked" class="hint"></div>
+    <label for="new-name">2. Nom du projet</label>
+    <input id="new-name" type="text" autocomplete="off">
+    <label for="new-ask">3. Ta demande</label>
+    <textarea id="new-ask" rows="4" placeholder="Ex. : short dynamique, accroche sur la phrase du Louvre, sous-titres doux…"></textarea>
+    <button id="new-go" class="primary wide" disabled>Envoyer et lancer</button>
+    <div id="new-progress" class="upload" hidden><div class="up-text"></div><div class="progress"><div class="bar"></div></div></div>
+    <p class="hint">Sur l'iPhone, choisis la taille <b>« Réelle »</b> si on te la propose, pour garder toute la qualité. Garde l'appli ouverte pendant l'envoi.</p>
+  </div>
 </section>
 
 <section id="editor" class="screen" hidden>
@@ -35,7 +52,13 @@
     <span id="name" class="name"></span>
     <select id="versions"></select>
   </header>
-  <div id="video-wrap"><video id="player" playsinline preload="auto"></video><div id="loading" hidden>Préparation de la vidéo…</div></div>
+  <div id="video-wrap"><video id="player" playsinline preload="auto"></video><div id="loading" hidden>Préparation de la vidéo…</div>
+    <div id="first" hidden>
+      <p id="first-text"></p>
+      <textarea id="first-ask" rows="3" placeholder="Ta demande pour le premier montage…"></textarea>
+      <button id="first-go" class="primary wide">Lancer le montage</button>
+    </div></div>
+  <div id="add-progress" class="upload" hidden><div class="up-text"></div><div class="progress"><div class="bar"></div></div></div>
   <div id="strip-wrap"><canvas id="strip"></canvas></div>
   <div class="row tools">
     <button id="play" class="ghost">▶</button>
@@ -43,6 +66,8 @@
     <span class="grow"></span>
     <button id="note-here" class="primary">+ Note ici</button>
     <button id="note-general" class="ghost">Générale</button>
+    <button id="add-video" class="ghost" title="Ajouter une vidéo au projet">+ Vidéo</button>
+    <input id="add-files" type="file" accept="video/*" hidden>
   </div>
   <div class="tabs"><button id="tab-notes" class="tab on">Notes</button><button id="tab-chat" class="tab">Parler à l'IA</button></div>
   <div id="pane-notes" class="pane"><div id="notes-list"></div></div>

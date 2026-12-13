@@ -32,7 +32,7 @@ const PORT = 47000 + Math.floor(Math.random() * 900);
   const ud = path.join(tmp, 'ud'); fs.mkdirSync(ud);
   fs.writeFileSync(path.join(ud, 'state.json'), JSON.stringify({ lastProject: proj }));
 
-  const app = await _electron.launch({ args: ['.'], cwd: APP, env: { ...process.env, MONTAGE_TEL_PORT: String(PORT),
+  const app = await _electron.launch({ args: ['.'], cwd: APP, env: { ...process.env, MONTAGE_TEL_PORT: String(PORT), MONTAGE_EDITS_ROOT: path.join(tmp, 'edits'),
     MONTAGE_USERDATA: ud, MONTAGE_IA_DIR: iaDir, MONTAGE_CLAUDE: path.join(__dirname, 'fake-claude.cmd'),
     MONTAGE_ENGINE: path.join(APP, 'test'), MONTAGE_ENGINE_FILE: 'fake-short.mjs', FAKE_MODE: 'recette', FAKE_MP4: mp4 } });
   const pc = await app.firstWindow();
@@ -113,6 +113,33 @@ const PORT = 47000 + Math.floor(Math.random() * 900);
 
     // Le PC voit le travail du téléphone.
     await pc.waitForFunction(() => /v3/.test(document.getElementById('version-select').textContent), null, { timeout: 20000 });
+
+    // Ajouter une vidéo au projet ouvert.
+    await tel.click('#tab-notes');
+    await tel.evaluate(() => { window.alert = m => console.error('ALERTE ' + m); });
+    await tel.setInputFiles('#add-files', mp4);
+    await tel.waitForSelector('#sheet:not([hidden])', { timeout: 30000 }).catch(async e => { await shot('tel-6-ECHEC'); console.error('ERREURS', errors, await tel.textContent('#add-progress')); throw e; });
+    assert.match(await tel.inputValue('#sheet-text'), /Utilise la vidéo rushes\//);
+    await shot('tel-6-ajout');
+    await tel.click('#sheet-cancel');
+    assert.ok(fs.readdirSync(path.join(proj, 'rushes')).some(f => f.endsWith('.mp4')));
+    assert.ok(fs.readFileSync(path.join(proj, 'rushes', fs.readdirSync(path.join(proj, 'rushes'))[0])).equals(fs.readFileSync(mp4)));
+
+    // Nouveau montage depuis le téléphone : 2 vidéos, une demande → projet créé, premier montage lancé.
+    await tel.click('#back');
+    await tel.click('#new-btn');
+    await tel.setInputFiles('#new-files', [mp4, mp4]);
+    await tel.fill('#new-name', 'Mon short tél');
+    await tel.fill('#new-ask', 'short dynamique avec les deux vidéos');
+    await shot('tel-7-nouveau');
+    await tel.click('#new-go');
+    await tel.waitForSelector('#editor:not([hidden])', { timeout: 60000 });
+    const nouveau = path.join(tmp, 'edits', 'mon-short-tel');
+    assert.deepStrictEqual(fs.readdirSync(nouveau).filter(f => f.endsWith('.mp4')).length, 2);
+    await tel.waitForFunction(() => document.querySelectorAll('#versions option').length >= 1, null, { timeout: 90000 }).catch(async e => { await shot('tel-8-ECHEC'); console.error('ETAT', errors, await tel.textContent('#status'), await tel.textContent('#notes-list'), await tel.textContent('#first-text'), fs.readdirSync(nouveau, { recursive: true })); throw e; });
+    await tel.waitForFunction(() => getComputedStyle(document.getElementById('loading')).display === 'none' && document.getElementById('player').readyState >= 2, null, { timeout: 30000 });
+    assert.match(await tel.textContent('#notes-list'), /short dynamique avec les deux vidéos/);
+    await shot('tel-8-premier-montage');
 
     // Révoquer : le téléphone repasse à « pas relié ».
     const id = (await pc.evaluate(() => window.montage.telStatus())).appareils[0].id;
