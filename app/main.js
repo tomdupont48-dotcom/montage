@@ -8,6 +8,7 @@ const project = require('./lib/project');
 const media = require('./lib/media');
 const job = require('./lib/job');
 const send = require('./lib/send');
+const feedback = require('./lib/feedback');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'montage', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, bypassCSP: true } },
@@ -100,6 +101,7 @@ function registerIpc() {
     return true;
   });
   ipcMain.handle('stop-job', (_e, dir) => job.stopJob(dir));
+  ipcMain.handle('note-verdict', (_e, dir, id, v) => feedback.setVerdict(dir, id, v));
   ipcMain.handle('open-log', (_e, p) => shell.openPath(p));
   ipcMain.handle('reveal', (_e, p) => shell.showItemInFolder(p));
 }

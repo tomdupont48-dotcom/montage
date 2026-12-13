@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('montage', {
   listNotes: dir => inv('list-notes', dir),
   startJob: (dir, opts) => inv('start-job', dir, opts),
   stopJob: dir => inv('stop-job', dir),
+  noteVerdict: (dir, id, v) => inv('note-verdict', dir, id, v),
   openLog: p => inv('open-log', p),
   reveal: p => inv('reveal', p),
   onJobLog: cb => ipcRenderer.on('job-log', (_e, dir, s) => cb(dir, s)),

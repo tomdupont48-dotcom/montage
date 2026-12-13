@@ -50,6 +50,7 @@ function startSend(projectDir, opts = {}) {
   for (const n of todo) store.updateNote(projectDir, n.id, { state: 'en_cours', error: null, by: null, iaRaison: null, iaOps: null });
   const done = run(projectDir, todo, { ...opts, iaDir, onLog, engineOpts })
     .catch(e => ({ ok: false, version: null, error: e.message }))
+    .then(r => { clearCorrections(projectDir, todo); return r; })
     .finally(() => job.release(projectDir));
   return { done };
 }
@@ -212,6 +213,13 @@ function learnFromClaude(projectDir, result, { iaDir, tools, ctx, specAvant, spe
   for (const n of notes.values()) if (result.notes && result.notes.some(r => r.id === n.id && r.state === 'fait') && !n.by) store.updateNote(projectDir, n.id, { by: 'claude' });
   if (Array.isArray(result.nouveaux_outils) && result.nouveaux_outils.length) {
     try { require('./ia/learned-tools').refreshLearnedTools(iaDir); } catch {}
+  }
+}
+
+// Une note refaite après un 👎 repart à zéro : nouveau résultat, nouveau verdict à donner.
+function clearCorrections(projectDir, todo) {
+  for (const n of store.loadNotes(projectDir)) {
+    if (todo.some(t => t.id === n.id) && n.state === 'fait') store.updateNote(projectDir, n.id, { forceClaude: false, correction: null, verdict: null, verdictRaison: null });
   }
 }
 

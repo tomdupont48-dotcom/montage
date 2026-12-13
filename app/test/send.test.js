@@ -193,3 +193,25 @@ test('projet 3D avec outils appris (run + final) : version sans Claude', async (
     assert.strictEqual(project.listVersions(d).length, 2);
   } finally { await f.close(); }
 });
+
+test('👎 sur une note de l’IA : renvoi chez Claude, sa recette devient la correction de l’exemple de l’IA', async () => {
+  const { setVerdict } = require('../lib/feedback');
+  const { d, iaDir } = setup();
+  const f = await startFake({ reply });
+  try {
+    const a = store.addNote(d, { version: 1, start: 3, text: 'LOCAL zoom ici' });
+    assert.ok((await send(d, iaDir, f)).ok);
+    const exId = notesById(d)[a.id].exampleId;
+    setVerdict(d, a.id, { verdict: 'pas_bon', raison: 'trop fort' }, iaDir);
+    const r = await send(d, iaDir, f);
+    assert.ok(r.ok, r.error);
+    assert.ok(claudeRan(d));
+    assert.match(fs.readFileSync(path.join(d, '.montage', 'prompt.txt'), 'utf8'), /trop fort/);
+    const n = notesById(d)[a.id];
+    assert.strictEqual(n.state, 'fait'); assert.strictEqual(n.by, 'claude'); assert.strictEqual(n.forceClaude, false);
+    const e = lib.loadExamples(iaDir).find(x => x.id === exId);
+    assert.strictEqual(e.verdict, 'pas_bon');
+    assert.strictEqual(e.correction.auteur, 'claude');
+    assert.strictEqual(e.correction.ops[0].force, 1.2);
+  } finally { await f.close(); }
+});

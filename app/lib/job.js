@@ -44,6 +44,7 @@ function noteLine(n) {
   let s = n.start == null ? `- [${n.id}] note générale : ${n.text}` : `- [${n.id}] ${where} : ${n.text}`;
   if (n.question) s += `\n    Ta question précédente : ${n.question}`;
   if (n.answer) s += `\n    Réponse de Tom : ${n.answer}`;
+  if (n.correction) s += `\n    Tom n'est pas content du résultat précédent : « ${n.correction} ». Ce n'était pas précisément ce qu'il voulait : ajuste (ce n'est pas une interdiction de ce qui avait été fait).`;
   return s;
 }
 
