@@ -44,10 +44,33 @@ function createIaPanel({ onChange = () => {} } = {}) {
       ...t.inactifs.map(x => el('div', { class: 'ia-tool off' }, el('b', {}, x.name), ' · inactif', el('span', { class: 'hint' }, x.raison))));
     if (!t.actifs.length && !t.inactifs.length) $('ia-tools').append(el('div', { class: 'hint' }, 'Aucun outil.'));
 
+    await renderMemoire();
+
     const prefs = await api.iaPreferences();
     $('ia-prefs').replaceChildren(...prefs.map(p => el('div', { class: 'ia-pref' }, el('span', {}, p.texte),
       el('button', { class: 'link', onclick: async () => { await api.iaDeletePreference(p.id); renderPanel(); } }, 'Effacer'))));
     if (!prefs.length) $('ia-prefs').append(el('div', { class: 'hint' }, "Rien pour l'instant. Elle en déduit quand tu corriges plusieurs fois la même chose dans le même sens."));
+  }
+
+  async function renderMemoire() {
+    const mem = await api.iaMemoireList();
+    const TYPE = { gout: 'goût', consigne: 'consigne', projet: 'projet', reference: 'référence' };
+    $('ia-memoire').replaceChildren(...mem.map(m => {
+      const row = el('div', { class: 'ia-mem' });
+      const show = () => row.replaceChildren(el('span', {}, m.description), el('span', { class: 'hint' }, TYPE[m.type] + (m.comment ? ' · ' + m.comment : '')),
+        el('button', { class: 'link', onclick: edit }, 'Modifier'),
+        el('button', { class: 'link', onclick: async () => { if (!confirm(`Lui faire oublier « ${m.description} » ?`)) return; await api.iaMemoireDelete(m.name); renderMemoire(); } }, 'Effacer'));
+      function edit() {
+        const d = el('input', { value: m.description }), c = el('input', { value: m.comment, placeholder: "Comment l'appliquer (facultatif)" });
+        row.replaceChildren(d, c,
+          el('button', { class: 'link', onclick: async () => { if (!d.value.trim()) return; await api.iaMemoireSave({ name: m.name, description: d.value, type: m.type, pourquoi: m.pourquoi, comment: c.value }); renderMemoire(); } }, 'Enregistrer'),
+          el('button', { class: 'link', onclick: show }, 'Annuler'));
+        d.focus();
+      }
+      show();
+      return row;
+    }));
+    if (!mem.length) $('ia-memoire').append(el('div', { class: 'hint' }, "Rien pour l'instant. Dans l'onglet « Parler à l'IA », dis-lui « retiens que… »."));
   }
 
   $('btn-ia').addEventListener('click', async () => {

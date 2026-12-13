@@ -89,4 +89,4 @@ function claudeGouts(dir = CLAUDE_MEMORY()) {
   return out;
 }
 
-module.exports = { listMemoire, saveMemoire, deleteMemoire, memoireText, claudeGouts, TYPES };
+module.exports = { listMemoire, saveMemoire, deleteMemoire, memoireText, claudeGouts, slug, TYPES };

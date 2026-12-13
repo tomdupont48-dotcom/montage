@@ -6,6 +6,22 @@ let project = null, current = null, running = false, media = null, logBuf = '';
 
 const iaPanel = createIaPanel({ onChange: () => refreshUi() });
 
+const chat = createChat({
+  getProject: () => project,
+  getVersion: () => current ? current.n : null,
+  getTime: () => current ? player.currentTime : null,
+  getDuration: () => media ? media.probe.duration : null,
+  onNotes: async () => { await refreshNotes(); if (!running && project.notes.some(n => n.state === 'a_faire')) await startJob({}); },
+  onMemoire: () => iaPanel.refresh(),
+});
+function showTab(name) {
+  $('tab-notes').classList.toggle('on', name === 'notes'); $('tab-chat').classList.toggle('on', name === 'chat');
+  $('pane-notes').hidden = name !== 'notes'; $('pane-chat').hidden = name !== 'chat';
+  if (name === 'chat') { chat.where(); $('chat-text').focus(); }
+}
+$('tab-notes').addEventListener('click', () => showTab('notes'));
+$('tab-chat').addEventListener('click', () => showTab('chat'));
+
 const notesPanel = createNotesPanel({
   onChange: async (reload = true) => { timeline.setSelection(null); if (reload) await refreshNotes(); },
   onSeekNote: n => { if (n.start != null && current) seek(n.start); timeline.setNotes(project.notes, n.id); },
@@ -23,6 +39,7 @@ async function openDir(dir) {
   renderVersions();
   await showMain();
   refreshUi();
+  await chat.load();
 }
 
 async function reopen(selectLast = false) {
@@ -186,7 +203,8 @@ function tick() {
 requestAnimationFrame(tick);
 player.addEventListener('play', updateTime);
 player.addEventListener('pause', updateTime);
-player.addEventListener('seeked', () => { timeline.setTime(player.currentTime, false); updateTime(); });
+player.addEventListener('seeked', () => { timeline.setTime(player.currentTime, false); updateTime(); chat.where(); });
+player.addEventListener('pause', () => chat.where());
 player.addEventListener('click', () => (player.paused ? player.play() : player.pause()));
 $('btn-play').addEventListener('click', () => (player.paused ? player.play() : player.pause()));
 

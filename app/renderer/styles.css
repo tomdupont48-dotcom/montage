@@ -118,3 +118,22 @@ textarea:focus, select:focus, button:focus-visible { outline: 2px solid #9fb8a6;
 .verdict button { font-size: 12px; padding: 3px 9px; }
 .verdict button.on { background: #f1ede4; border-color: var(--accent); }
 .verdict-why { margin-top: 6px; }
+
+/* Onglets Notes / Parler à l'IA */
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tab { flex: 1; background: none; border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px; color: var(--muted); font-weight: 600; }
+.tab.on { color: var(--accent-dark); border-bottom-color: var(--accent); }
+.pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.pane[hidden] { display: none; }
+#chat-list { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 88%; padding: 8px 10px; border-radius: 12px; line-height: 1.4; white-space: pre-wrap; }
+.msg.tom { align-self: flex-end; background: #e4ece6; }
+.msg.ia { align-self: flex-start; background: #fff; border: 1px solid var(--line); }
+.msg.err { align-self: flex-start; background: #fbeeec; color: #8a4b44; }
+.msg .meta { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.msg .row { margin-top: 6px; }
+#chat-compose { padding: 10px 12px; border-top: 1px solid var(--line); background: #f8f5ef; }
+#chat-compose .row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.ia-mem { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ia-mem .hint { display: block; }
+.ia-mem input { width: 100%; font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }

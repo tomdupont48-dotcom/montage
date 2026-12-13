@@ -19,35 +19,53 @@ async function withFake(reply, fn) {
   try { return await fn(f); } finally { await f.close(); }
 }
 const settings = f => ({ actif: true, base: f.base, modele: 'qwen3:8b' });
+const isMem = j => /Tu gères la mémoire/.test(j.messages[0].content);
 
-test('« retiens que… » → souvenir créé, réponse, historique', () => withFake(
-  { reponse: "C'est noté.", memoire: [{ action: 'ajouter', description: 'Le pop toujours discret', type: 'gout', pourquoi: 'trop fort', comment: 'gain -16' }], notes: [], claude: false },
+test('« retiens que… » → souvenir créé (appel dédié), réponse honnête, historique', () => withFake(
+  j => isMem(j) ? { action: 'ajouter', name: 'pop', description: 'Le pop toujours discret', type: 'gout', pourquoi: 'trop fort', comment: 'gain -16' } : { reponse: 'x' },
   async f => {
     const { d, iaDir } = setup();
     const r = await chat({ projectDir: d, iaDir, message: 'retiens que le pop doit être discret', tVideo: 3, version: 1, duration: 30, settings: settings(f) });
-    assert.strictEqual(r.reponse, "C'est noté.");
+    assert.match(r.reponse, /noté : Le pop toujours discret/);
     assert.strictEqual(r.memoire.length, 1);
     assert.strictEqual(memoire.listMemoire(iaDir)[0].description, 'Le pop toujours discret');
     const h = loadHistory(d);
     assert.deepStrictEqual(h.map(x => x.role), ['tom', 'ia']);
-    const sys = f.requests.find(q => q.url === '/api/chat').body.messages[0].content;
-    assert.match(sys, /retenir/i);
+    assert.strictEqual(f.requests.filter(q => q.url === '/api/chat').length, 1);
+  }));
+
+test('message de montage : instant regardé et transcription envoyés', () => withFake({ reponse: 'Je pose la note.', notes: [] },
+  async f => {
+    const { d, iaDir } = setup();
+    await chat({ projectDir: d, iaDir, message: 'zoome ici', tVideo: 3, version: 1, duration: 30, settings: settings(f) });
     const user = f.requests.find(q => q.url === '/api/chat').body.messages[1].content;
     assert.match(user, /t = 3,00/); assert.match(user, /voleurs/);
   }));
 
+test('« qu’est-ce que tu as retenu ? » → sa vraie mémoire, sans appel au modèle', () => withFake({ reponse: 'invention' },
+  async f => {
+    const { d, iaDir } = setup();
+    memoire.saveMemoire(iaDir, { description: 'Pop discret', type: 'gout' });
+    const r = await chat({ projectDir: d, iaDir, message: "qu'est-ce que tu as retenu sur moi ?", version: 1, duration: 30, settings: settings(f) });
+    assert.match(r.reponse, /Pop discret/); assert.strictEqual(f.requests.length, 0);
+  }));
+
 test('modifier et effacer un souvenir', () => withFake(
-  j => /efface/.test(j.messages[1].content)
-    ? { reponse: 'Effacé.', memoire: [{ action: 'effacer', name: 'pop-discret' }] }
-    : { reponse: 'Modifié.', memoire: [{ action: 'modifier', name: 'pop-discret', description: 'pop très discret', type: 'gout' }] },
+  j => /oublie/.test(j.messages[1].content)
+    ? { action: 'effacer', name: 'pop-discret' }
+    : /x-inconnu/.test(j.messages[1].content) ? { action: 'modifier', name: 'nexistepas', description: 'accroche en 2 lignes', type: 'consigne' }
+    : { action: 'modifier', name: 'pop-discret', description: 'pop très discret', type: 'gout' },
   async f => {
     const { d, iaDir } = setup();
     memoire.saveMemoire(iaDir, { name: 'pop-discret', description: 'pop discret', type: 'gout' });
-    await chat({ projectDir: d, iaDir, message: 'le pop encore plus discret', version: 1, duration: 30, settings: settings(f) });
+    await chat({ projectDir: d, iaDir, message: 'retiens : le pop encore plus discret', version: 1, duration: 30, settings: settings(f) });
     assert.strictEqual(memoire.listMemoire(iaDir)[0].description, 'pop très discret');
     assert.match(f.requests.find(q => q.url === '/api/chat').body.messages[0].content, /pop-discret/);
-    await chat({ projectDir: d, iaDir, message: 'efface ce souvenir', version: 1, duration: 30, settings: settings(f) });
-    assert.strictEqual(memoire.listMemoire(iaDir).length, 0);
+    const r = await chat({ projectDir: d, iaDir, message: 'retiens x-inconnu', version: 1, duration: 30, settings: settings(f) });
+    assert.strictEqual(r.memoire[0].action, 'ajouter');   // « modifier » un souvenir qui n'existe pas → ajouté
+    assert.strictEqual(memoire.listMemoire(iaDir).length, 2);
+    await chat({ projectDir: d, iaDir, message: 'oublie le pop', version: 1, duration: 30, settings: settings(f) });
+    assert.deepStrictEqual(memoire.listMemoire(iaDir).map(x => x.description), ['accroche en 2 lignes']);
   }));
 
 test('demande de modif → note posée sur la version ; note hors vidéo refusée', () => withFake(
@@ -71,11 +89,12 @@ test('réponse illisible → erreur claire, rien appliqué', () => withFake('pas
   }));
 
 test('champs faux ignorés un par un (souvenir sans description, note sans texte)', () => withFake(
-  { reponse: 42, memoire: [{ action: 'ajouter' }, 'x', { action: 'effacer', name: '../x' }], notes: [{ start: 2 }], claude: 'oui' },
+  j => isMem(j) ? { action: 'effacer', name: '../x' } : { reponse: 42, notes: [{ start: 2 }, 'x'], claude: 'oui' },
   async f => {
     const { d, iaDir } = setup();
-    const r = await chat({ projectDir: d, iaDir, message: 'bonjour', version: 1, duration: 30, settings: settings(f) });
+    const r = await chat({ projectDir: d, iaDir, message: 'oublie tout ça', version: 1, duration: 30, settings: settings(f) });
     assert.strictEqual(typeof r.reponse, 'string');
+    assert.deepStrictEqual(r.memoire, []);
     assert.deepStrictEqual(memoire.listMemoire(iaDir), []);
     assert.deepStrictEqual(store.loadNotes(d), []);
     assert.strictEqual(r.claude, false);
@@ -105,4 +124,24 @@ test('l’historique récent est relu ; proposer Claude ; envoyer à Claude pose
     const n = versClaude(d, { texte: 'fais une carte animée', version: 1 });
     assert.strictEqual(store.loadNotes(d)[0].demandeClaude, true);
     assert.strictEqual(n.start, null);
+  }));
+
+test('un souvenir renvoyé à l’identique n’est ni réécrit ni annoncé', () => withFake(
+  j => isMem(j) ? { action: 'modifier', name: 'pop', description: 'pop discret', type: 'gout' } : { reponse: "Rien à changer, c'est déjà comme ça.", notes: [] },
+  async f => {
+    const { d, iaDir } = setup();
+    memoire.saveMemoire(iaDir, { name: 'pop', description: 'pop discret', type: 'gout' });
+    const r = await chat({ projectDir: d, iaDir, message: 'retiens que le pop doit être discret', version: 1, duration: 30, settings: settings(f) });
+    assert.deepStrictEqual(r.memoire, []);
+    assert.doesNotMatch(r.reponse, /noté/);
+  }));
+
+test('elle dit « c’est fait » sans rien poser → corrigé, elle ne ment pas', () => withFake(
+  { reponse: 'Ok, je fais une carte animée de Paris.', notes: [], claude: false },
+  async f => {
+    const { d, iaDir } = setup();
+    const r = await chat({ projectDir: d, iaDir, message: 'fais une carte animée de Paris', version: 1, duration: 30, settings: settings(f) });
+    assert.strictEqual(store.loadNotes(d).length, 1);
+    assert.strictEqual(store.loadNotes(d)[0].text, 'fais une carte animée de Paris');
+    assert.strictEqual(r.notes.length, 1);
   }));

@@ -27,7 +27,13 @@ function makeMp4(file) {
   makeMp4(mp4);
   fs.copyFileSync(mp4, path.join(proj, 'output', 'short.mp4'));
 
-  const fake = await startFake({ reply: req => /LOCAL/.test(req.messages[1].content)
+  const chatReply = u => {
+    const last = u.slice(u.lastIndexOf('Tom : '));
+    if (/retiens/.test(last)) return { reponse: "C'est noté.", memoire: [{ action: 'ajouter', description: 'Le pop toujours discret', type: 'gout', comment: 'gain -16 dB' }] };
+    if (/zoome/.test(last)) return { reponse: 'Je le fais.', notes: [{ start: 2, texte: 'LOCAL zoom depuis la conversation' }] };
+    return { reponse: 'Ça, je ne sais pas faire. Je peux le passer à Claude.', claude: true };
+  };
+  const fake = await startFake({ reply: req => /Tu gères la mémoire/.test(req.messages[0].content) ? { action: 'ajouter', name: 'pop', description: 'Le pop toujours discret', type: 'gout', comment: 'gain -16 dB' } : /appli Montage de Tom/.test(req.messages[0].content) ? chatReply(req.messages[1].content) : /LOCAL/.test(req.messages[1].content)
     ? { etat: 'fait', ops: [{ outil: 'zoom', t: 3, force: 1.2 }], confiance: 0.9 }
     : { etat: 'inconnu', ops: [], raison: 'il me manque un outil pour les cartes animées', confiance: 0.9 } });
   const iaDir = path.join(tmp, 'ia-locale');
@@ -77,18 +83,47 @@ function makeMp4(file) {
     assert.ok(await claudeNote.locator('button.verdict-good.on').count());
     await shot('ia-2-verdicts');
 
+    // Conversation : retenir, poser une note (envoi lancé), passer à Claude.
+    const nVersions = () => page.$$eval('#version-select option', o => o.length);
+    await page.click('#tab-chat');
+    const say = async text => { await page.fill('#chat-text', text); await page.press('#chat-text', 'Enter'); };
+    await say('retiens que le pop doit toujours être discret');
+    await page.waitForFunction(() => /Retenu : Le pop toujours discret/.test(document.getElementById('chat-list').textContent), null, { timeout: 10000 });
+    await say('zoome plus fort ici');
+    await page.waitForFunction(() => /Note posée/.test(document.getElementById('chat-list').textContent), null, { timeout: 10000 });
+    await page.waitForFunction(() => /Nouvelle version : v3/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+    await say('fais une carte animée');
+    await page.waitForSelector('#chat-list button:has-text("Envoyer à Claude")', { timeout: 10000 });
+    await shot('ia-5-conversation');
+    await page.click('#chat-list button:has-text("Envoyer à Claude")');
+    await page.waitForFunction(() => /Nouvelle version : v4/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+    assert.strictEqual(await nVersions(), 4);
+    await page.click('#tab-chat');
+    assert.match(await page.textContent('#chat-list'), /retiens que le pop/);   // historique relu après la nouvelle version
+    await page.click('#tab-notes');
+
     // Panneau : couper l'IA, l'envoi suivant ne lui demande rien.
+
     await page.click('#btn-ia');
     await page.waitForSelector('#ia-panel:not([hidden])');
     await page.waitForFunction(() => /prête/i.test(document.getElementById('ia-etat').textContent), null, { timeout: 10000 });
     assert.match(await page.textContent('#ia-tools'), /zoom/);
+    assert.match(await page.textContent('#ia-memoire'), /Le pop toujours discret/);
+    await page.locator('#ia-memoire button:has-text("Modifier")').click();
+    await page.locator('#ia-memoire input').first().fill('Le pop très discret');
+    await page.locator('#ia-memoire button:has-text("Enregistrer")').click();
+    await page.waitForFunction(() => /Le pop très discret/.test(document.getElementById('ia-memoire').textContent), null, { timeout: 5000 });
     await shot('ia-3-panneau');
     await page.click('#ia-actif');
     await page.waitForFunction(() => /coupée/i.test(document.getElementById('ia-etat').textContent), null, { timeout: 10000 });
     await page.click('#ia-close');
+    await page.click('#btn-general');
+    await page.fill('#composer-text', 'CLAUDE dernière retouche');
+    await page.press('#composer-text', 'Enter');
+    await page.waitForTimeout(300);
     const before = fake.requests.length;
     await page.click('#btn-send');
-    await page.waitForFunction(() => /Nouvelle version : v3/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
+    await page.waitForFunction(() => /Nouvelle version : v5/.test(document.getElementById('status').textContent), null, { timeout: 60000 });
     assert.strictEqual(fake.requests.length, before);
     await shot('ia-4-coupee');
     assert.deepStrictEqual(errors, []);
