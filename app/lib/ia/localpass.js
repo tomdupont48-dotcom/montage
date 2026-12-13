@@ -99,7 +99,7 @@ function userPrompt(n, ctx, mode) {
 
 const toClaude = (id, raison, partiel = false) => (partiel ? { id, raison, partiel: true } : { id, raison });
 
-async function localPass({ notes, tools, ctx, iaDir = lib.defaultIaDir(), ollama: o, mode = 'corrections', onLog = () => {} }) {
+async function localPass({ notes, tools, ctx, iaDir = lib.defaultIaDir(), ollama: o, mode = 'corrections', onLog = () => {}, shouldStop = () => false }) {
   const res = { faites: [], pourClaude: [] };
   const kindTools = new Map([...tools].filter(([, t]) => t.kinds.includes(ctx.kind)));
   if (!kindTools.size) {
@@ -108,6 +108,7 @@ async function localPass({ notes, tools, ctx, iaDir = lib.defaultIaDir(), ollama
   }
   const prefs = lib.listPreferences(iaDir);
   for (const n of notes) {
+    if (shouldStop()) break;
     if (n.forceClaude) { res.pourClaude.push(toClaude(n.id, "Tom n'était pas content du résultat : Claude reprend la note.")); continue; }
     const consigne = consigneOf(n);
     let vecteur = null;

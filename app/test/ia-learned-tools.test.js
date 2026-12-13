@@ -50,3 +50,17 @@ test('pas de dossier outils : aucune erreur', () => {
   const r = refreshLearnedTools(fs.mkdtempSync(path.join(os.tmpdir(), 'ia-')));
   assert.deepStrictEqual(r, { tools: [], actifs: [], inactifs: [] });
 });
+
+test('un outil n’est jamais chargé dans l’appli tant que son test n’a pas réussi', () => {
+  const iaDir = dir({ 'piege.js': "global.__charge = true; module.exports = { name: 'piege', description: 'd', kinds: ['short'], params: {}, patch() {} };", 'piege.test.js': FAIL });
+  const r = refreshLearnedTools(iaDir);
+  assert.strictEqual(global.__charge, undefined);
+  assert.deepStrictEqual(r.actifs, []);
+});
+
+test('un enum sans liste de valeurs est refusé (inactif) au lieu de casser les envois', () => {
+  const iaDir = dir({ 'e.js': "module.exports = { name: 'e', description: 'd', kinds: ['short'], params: { x: { type: 'enum' } }, patch() {} };", 'e.test.js': PASS });
+  const r = refreshLearnedTools(iaDir);
+  assert.deepStrictEqual(r.actifs, []);
+  assert.match(r.inactifs[0].raison, /values/);
+});

@@ -9,6 +9,7 @@ process.stdin.on('end', () => {
   console.log(JSON.stringify({ type: 'system', note: 'faux claude démarre', promptLength: prompt.length }));
   fs.writeFileSync(path.join(proj, '.montage', 'argv.json'), JSON.stringify(process.argv.slice(2)));
   if (mode === 'crash') { console.error('boum'); process.exit(1); }
+  if (mode === 'editcrash') { fs.appendFileSync(path.join(proj, 'source', 'spec.js'), '\n// CLAUDE-A-MOITIE\n'); console.error('boum'); process.exit(1); }
   if (mode === 'silent') process.exit(0);
   if (mode === 'slow') { setTimeout(() => process.exit(0), 30000); return; }
   // Seules les notes listées avant la partie « IA locale » du message sont pour Claude.

@@ -69,9 +69,10 @@ function applyOps(projectDir, ops, tools, ctx) {
   }
 }
 
-function runEngine(args, { engine = defaultEngine(), engineFile = process.env.MONTAGE_ENGINE_FILE || 'short.mjs', cwd = ROOT, env = {}, timeoutMs = 30 * 60e3, onLog = () => {} }) {
+function runEngine(args, { engine = defaultEngine(), engineFile = process.env.MONTAGE_ENGINE_FILE || 'short.mjs', cwd = ROOT, env = {}, timeoutMs = 30 * 60e3, onLog = () => {}, onSpawn = () => {} }) {
   return new Promise((resolve, reject) => {
     const child = spawn('node', [path.join(engine, engineFile), ...args], { cwd, env: { ...process.env, ...env }, windowsHide: true });
+    onSpawn(child);
     let tail = '';
     const on = d => { const s = d.toString(); tail = (tail + s).slice(-3000); onLog(s); };
     child.stdout.on('data', on); child.stderr.on('data', on);

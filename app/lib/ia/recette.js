@@ -56,14 +56,14 @@ function verify({ ops, specAvant, specApres, tools, ctx }) {
   } catch { return false; }
 }
 
-function ingest({ iaDir, projectDir, note, recette, specAvant, specApres, tools, ctx, consigne }) {
+function ingest({ iaDir, projectDir, note, recette, specAvant, specApres, tools, ctx, consigne, verifie: deja }) {
   if (!recette || typeof recette !== 'object') return null;
   const kind = ctx ? ctx.kind : null;
   const base = { projet: projectDir, kind, consigne: consigne || note.text, contexte: { t: note.start, fin: note.end }, auteur: 'claude' };
   if (recette.manque) return lib.addExample(iaDir, { ...base, ops: [], manque: String(recette.manque), verifie: false });
   const ops = Array.isArray(recette.ops) ? recette.ops.filter(o => o && typeof o.outil === 'string') : [];
   if (!ops.length) return null;
-  const verifie = kind === 'short' ? verify({ ops, specAvant, specApres, tools, ctx }) : false;
+  const verifie = deja === true || (kind === 'short' ? verify({ ops, specAvant, specApres, tools, ctx }) : false);
   const id = lib.addExample(iaDir, { ...base, ops, verifie });
   if (note.exampleId && note.forceClaude) {
     lib.updateExample(iaDir, note.exampleId, { correction: { ops, auteur: 'claude', verifie } });

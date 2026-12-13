@@ -69,7 +69,23 @@ function shapeError(t) {
   if (!Array.isArray(t.kinds) || !t.kinds.length) return 'kinds manquant';
   if (!t.params || typeof t.params !== 'object') return 'params manquant';
   if (typeof t.patch !== 'function' && typeof t.run !== 'function') return 'ni patch ni run';
+  for (const [k, sp] of Object.entries(t.params)) {
+    if (!sp || !PARAM_TYPES.includes(sp.type)) return `paramètre ${k} : type inconnu (${sp && sp.type})`;
+    if (sp.type === 'enum' && !Array.isArray(sp.values) && typeof sp.values !== 'function') return `paramètre ${k} : enum sans values`;
+  }
   return null;
+}
+
+const PARAM_TYPES = ['number', 'temps', 'string', 'boolean', 'enum', 'list'];
+
+// Charge un seul fichier d'outil ; { tool } ou { raison }.
+function loadToolFile(full) {
+  try {
+    delete require.cache[require.resolve(full)];
+    const t = require(full);
+    const err = shapeError(t);
+    return err ? { raison: err, name: t && t.name } : { tool: t };
+  } catch (e) { return { raison: `plante au chargement : ${e.message}` }; }
 }
 
 function loadTools(dirs) {
@@ -110,4 +126,4 @@ function describeTools(tools, kind) {
   return L.join('\n');
 }
 
-module.exports = { validateOp, toSrcOp, loadTools, describeTools, shapeError };
+module.exports = { loadToolFile, validateOp, toSrcOp, loadTools, describeTools, shapeError };

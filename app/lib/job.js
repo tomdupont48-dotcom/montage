@@ -234,6 +234,15 @@ function stopAll() {
   }
 }
 
+// Un processus lancé pendant l'envoi (moteur de rendu) : « Arrêter » doit pouvoir le tuer.
+function setChild(projectDir, child) {
+  const st = running.get(key(projectDir));
+  if (!st) return;
+  st.child = child;
+  if (st.stopped) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true });
+  child.on('close', () => { if (st.child === child) st.child = null; });
+}
+
 function isStopped(projectDir) { const st = running.get(key(projectDir)); return !!(st && st.stopped); }
 
-module.exports = { pickClaude, stopAll, findClaude, buildPrompt, startJob, stopJob, isRunning, isStopped, recoverStaleLock, claim, release, noteLine, resultFile, ALLOWED_TOOLS, ROOT };
+module.exports = { pickClaude, stopAll, findClaude, buildPrompt, startJob, stopJob, isRunning, isStopped, setChild, recoverStaleLock, claim, release, noteLine, resultFile, ALLOWED_TOOLS, ROOT };

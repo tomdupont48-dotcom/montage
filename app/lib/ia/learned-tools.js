@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
-const { loadTools } = require('./registry');
+const { loadToolFile } = require('./registry');
 
 function defaultRunTest(testFile) {
   const env = { ...process.env };
@@ -18,25 +18,23 @@ function refreshLearnedTools(iaDir, { startNames = [], runTest = defaultRunTest 
   if (!fs.existsSync(od)) return { tools: [], actifs: [], inactifs: [] };
   const etatFile = path.join(od, '.etat.json');
   let etat = {}; try { etat = JSON.parse(fs.readFileSync(etatFile, 'utf8')); } catch {}
-  const { tools, inactive } = loadTools([od]);
-  const inactifs = inactive.map(x => ({ name: x.name || x.file.replace(/\.js$/, ''), file: x.file, raison: x.raison }));
-  const out = [];
-  const files = fs.readdirSync(od).filter(f => f.endsWith('.js') && !f.endsWith('.test.js'));
-  const byName = new Map();
-  for (const f of files) {
-    try { const m = require(path.join(od, f)); if (m && m.name) byName.set(m.name, f); } catch {}
-  }
-  const nextEtat = {};
-  for (const t of tools.values()) {
-    const file = byName.get(t.name) || t.name + '.js';
-    if (startNames.includes(t.name)) { inactifs.push({ name: t.name, file, raison: "nom déjà pris par un outil de départ" }); continue; }
-    const testFile = path.join(od, file.replace(/\.js$/, '.test.js'));
-    if (!fs.existsSync(testFile)) { inactifs.push({ name: t.name, file, raison: 'pas de test' }); continue; }
+  const out = [], inactifs = [], nextEtat = {}, taken = new Set(startNames);
+  const files = fs.readdirSync(od).filter(f => f.endsWith('.js') && !f.endsWith('.test.js')).sort();
+  // Le code d'un outil n'est chargé dans l'appli qu'après que son test a réussi dans un processus à part.
+  for (const file of files) {
+    const base = file.replace(/\.js$/, '');
+    const testFile = path.join(od, base + '.test.js');
+    if (!fs.existsSync(testFile)) { inactifs.push({ name: base, file, raison: 'pas de test' }); continue; }
     const hash = crypto.createHash('sha1').update(fs.readFileSync(path.join(od, file))).update(fs.readFileSync(testFile)).digest('hex');
     let res = etat[file] && etat[file].hash === hash ? etat[file] : null;
     if (!res) res = { hash, ...runTest(testFile) };
     nextEtat[file] = res;
-    if (res.ok) out.push(t); else inactifs.push({ name: t.name, file, raison: res.raison || 'son test échoue' });
+    if (!res.ok) { inactifs.push({ name: base, file, raison: res.raison || 'son test échoue' }); continue; }
+    const r = loadToolFile(path.join(od, file));
+    if (!r.tool) { inactifs.push({ name: r.name || base, file, raison: r.raison }); continue; }
+    if (taken.has(r.tool.name)) { inactifs.push({ name: r.tool.name, file, raison: startNames.includes(r.tool.name) ? 'nom déjà pris par un outil de départ' : 'nom déjà pris par un autre outil' }); continue; }
+    taken.add(r.tool.name);
+    out.push(r.tool);
   }
   try { fs.writeFileSync(etatFile, JSON.stringify(nextEtat, null, 2)); } catch {}
   return { tools: out, actifs: out.map(t => t.name), inactifs };

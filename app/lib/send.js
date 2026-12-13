@@ -41,27 +41,35 @@ function claudeExtra({ kind, tools, iaDir, localDone, partials, passes }) {
 function startSend(projectDir, opts = {}) {
   const iaDir = opts.iaDir || lib.defaultIaDir();
   const onLog = opts.onLog || (() => {});
-  const engineOpts = { onLog, ...(opts.engineOpts || {}) };
+  const engineOpts = { onLog, onSpawn: c => job.setChild(projectDir, c), ...(opts.engineOpts || {}) };
+  const st = { applied: null }; // ce que l'IA locale a écrit dans spec.js (et sa copie d'avant)
   job.recoverStaleLock(projectDir);
   if (job.isRunning(projectDir)) throw new Error('deja_en_cours');
   const todo = store.loadNotes(projectDir).filter(n => n.state === 'a_faire');
   if (!todo.length) throw new Error('rien_a_faire');
   job.claim(projectDir, todo.map(n => n.id));
   for (const n of todo) store.updateNote(projectDir, n.id, { state: 'en_cours', error: null, by: null, iaRaison: null, iaOps: null });
-  const done = run(projectDir, todo, { ...opts, iaDir, onLog, engineOpts })
-    .catch(e => ({ ok: false, version: null, error: e.message }))
+  const done = run(projectDir, todo, { ...opts, iaDir, onLog, engineOpts, st })
+    .catch(e => {
+      // Erreur imprévue : spec.js comme avant, et aucune note laissée « en cours ».
+      if (st.applied && st.applied.backup) { try { sk.restore(projectDir, st.applied.backup); } catch {} }
+      for (const n of store.loadNotes(projectDir)) {
+        if (todo.some(t => t.id === n.id) && n.state === 'en_cours') store.updateNote(projectDir, n.id, { state: 'echec', error: `Erreur inattendue : ${e.message}` });
+      }
+      return { ok: false, version: null, error: e.message };
+    })
     .then(r => { clearCorrections(projectDir, todo); return r; })
     .finally(() => job.release(projectDir));
   return { done };
 }
 
 async function run(projectDir, todo, opts) {
-  const { iaDir, onLog, engineOpts } = opts;
+  const { iaDir, onLog, engineOpts, st } = opts;
   const settings = { ...loadSettings(iaDir), ...(opts.settings || {}) };
   const versions = project.listVersions(projectDir);
   const mode = versions.length ? 'corrections' : 'premier';
   let local = { faites: [], pourClaude: todo.map(n => ({ id: n.id, raison: settings.actif ? "l'IA locale n'est pas disponible (Ollama éteint ou modèle absent)" : "l'IA locale est coupée" })) };
-  let ctx = null, tools = new Map(), applied = null;
+  let ctx = null, tools = new Map();
 
   let iaOk = false;
   if (settings.actif) {
@@ -82,19 +90,19 @@ async function run(projectDir, todo, opts) {
     }
     if (ctx.kind !== 'short-vide') {
       const notes = store.loadNotes(projectDir).filter(n => todo.some(t => t.id === n.id));
-      local = await localPass({ notes, tools, ctx, iaDir, mode, onLog,
+      local = await (opts.localPass || localPass)({ notes, tools, ctx, iaDir, mode, onLog, shouldStop: () => job.isStopped(projectDir),
         ollama: { base: settings.base, model: settings.modele, embedModel: settings.embed, seuil: settings.seuil, timeoutMs: settings.delaiNoteMs } });
     } else {
       local.pourClaude = todo.map(n => ({ id: n.id, raison: 'premier montage avec plusieurs rushes : Claude assemble' }));
     }
-    if (job.isStopped(projectDir)) return stopped(projectDir, todo);
+    if (job.isStopped(projectDir)) return stopped(projectDir, todo, st);
 
     // Appliquer ce que l'IA locale a fait.
     if (local.faites.length) {
       try {
-        const ops = local.faites.flatMap(f => f.ops);
-        if (ctx.kind === 'short') applied = sk.applyOps(projectDir, ops, tools, ctx);
-        else applied = await runNodeTools(ops, tools, ctx);
+        const ops = tagged(local.faites);
+        if (ctx.kind === 'short') st.applied = sk.applyOps(projectDir, ops, tools, ctx);
+        else st.applied = await runNodeTools(ops, tools, ctx);
       } catch (e) {
         onLog(`IA locale : ses changements ne s'appliquent pas (${e.message}), Claude prend le relais.\n`);
         backToClaude(local, `ses changements ne s'appliquaient pas (${e.message.slice(0, 120)})`);
@@ -110,11 +118,12 @@ async function run(projectDir, todo, opts) {
 
   // Tout fait localement : rendu local.
   if (!local.pourClaude.length) {
-    const r = await localRender(projectDir, local, applied, ctx, opts);
+    const r = await localRender(projectDir, local, st.applied, ctx, opts);
+    if (r.stopped) return stopped(projectDir, todo, st);
     if (r.ok) return r;
     backToClaude(local, `le rendu a échoué (${r.error.slice(0, 160)})`);
     for (const p of local.pourClaude) store.updateNote(projectDir, p.id, { iaRaison: p.raison, by: null, iaOps: null });
-    applied = null;
+    st.applied = null;
   }
 
   // Claude sur le reste.
@@ -134,7 +143,7 @@ async function run(projectDir, todo, opts) {
     res = { ok: false, version: null, error: e.message };
     for (const p of local.pourClaude) store.updateNote(projectDir, p.id, { state: 'echec', error: e.message === 'claude_introuvable' ? 'Claude Code est introuvable sur ce PC.' : e.message });
   }
-  if (res.stopped) return stopped(projectDir, todo);
+  if (res.stopped) return stopped(projectDir, todo, st);
 
   // Apprentissage : recettes de Claude.
   if (result) learnFromClaude(projectDir, result, { iaDir, tools: tools.size ? tools : allTools(iaDir).tools, ctx: ctx || sk.buildCtx(projectDir, engineOpts), specAvant, specFile });
@@ -147,12 +156,22 @@ async function run(projectDir, todo, opts) {
   }
   // Claude n'a rien rendu (ou a échoué) : les notes locales gardent leur rendu à elles.
   if (ids.size) {
-    const r = await localRender(projectDir, { ...local, faites: fullLocal() }, applied, ctx, opts);
+    // Rendu de secours : seulement le travail fini de l'IA locale, sans les changements à moitié faits de Claude ni les notes partielles.
+    if (ctx.kind === 'short' && st.applied && st.applied.backup) {
+      const orig = st.applied.backup;
+      sk.restore(projectDir, orig);
+      st.applied = { ...sk.applyOps(projectDir, tagged(fullLocal()), tools, ctx), backup: orig };
+    }
+    const r = await localRender(projectDir, { ...local, faites: fullLocal() }, st.applied, ctx, opts);
+    if (r.stopped) return stopped(projectDir, todo, st);
     if (!r.ok) for (const f of fullLocal()) store.updateNote(projectDir, f.id, { state: 'echec', error: `Le rendu de l'IA locale a échoué : ${r.error.slice(0, 300)}` });
     return { ...r, claudeError: res.error || null, local: { ids: [...ids] }, claude: { ids: local.pourClaude.map(p => p.id) } };
   }
   return { ...res, local: { ids: [] }, claude: { ids: local.pourClaude.map(p => p.id) } };
 }
+
+// Chaque opération garde l'id de sa note : un 👎 peut ainsi retirer exactement ce que l'IA avait fait.
+const tagged = faites => faites.flatMap(f => f.ops.map(o => ({ ...o, _note: f.id })));
 
 function backToClaude(local, raison) {
   for (const f of local.faites) if (!local.pourClaude.some(p => p.id === f.id)) local.pourClaude.push({ id: f.id, raison: `l'IA locale avait fait la note mais ${raison}` });
@@ -175,6 +194,7 @@ async function localRender(projectDir, local, applied, ctx, opts) {
     let mp4;
     if (ctx.kind === 'short') { opts.onLog('IA locale : rendu de la vidéo…\n'); mp4 = await sk.render(projectDir, { ...opts.engineOpts, prepare: !!(applied && applied.prepare) }); }
     else mp4 = applied && applied.render;
+    if (job.isStopped(projectDir)) return { ok: false, stopped: true };
     if (!mp4) throw new Error('rendu_echec : aucune vidéo');
     const version = project.registerVersion(projectDir, mp4, faites.map(f => f.id));
     project.setTrackedRender(projectDir, mp4);
@@ -182,6 +202,7 @@ async function localRender(projectDir, local, applied, ctx, opts) {
     remember(projectDir, faites, ctx, opts.iaDir, version.n);
     return { ok: true, version, error: null, local: { ids: faites.map(f => f.id) }, claude: { ids: [] } };
   } catch (e) {
+    if (job.isStopped(projectDir)) return { ok: false, stopped: true };
     if (applied && applied.backup) sk.restore(projectDir, applied.backup);
     return { ok: false, version: null, error: e.message };
   }
@@ -198,12 +219,19 @@ function remember(projectDir, faites, ctx, iaDir, versionN) {
 function learnFromClaude(projectDir, result, { iaDir, tools, ctx, specAvant, specFile }) {
   const specApres = specFile && fs.existsSync(specFile) ? fs.readFileSync(specFile, 'utf8') : null;
   const notes = new Map(store.loadNotes(projectDir).map(n => [n.id, n]));
+  // Plusieurs notes dans le même envoi : chaque recette seule ne refait pas tout le changement, on vérifie l'ensemble.
+  let ensemble = false;
+  const all = (result.notes || []).filter(r => r.state === 'fait' && r.recette && Array.isArray(r.recette.ops)).flatMap(r => r.recette.ops);
+  if (all.length && ctx && ctx.kind === 'short') {
+    let c2 = ctx; try { c2 = sk.buildCtx(projectDir); } catch {}
+    ensemble = recette.verify({ ops: all, specAvant, specApres, tools, ctx: c2 });
+  }
   for (const r of result.notes || []) {
     const note = notes.get(r.id);
     if (!note || r.state !== 'fait' || !r.recette) continue;
     let ctxNow = ctx;
     try { if (ctx && ctx.kind === 'short') ctxNow = sk.buildCtx(projectDir); } catch {}
-    const exId = recette.ingest({ iaDir, projectDir, note, recette: r.recette, specAvant, specApres, tools, ctx: ctxNow,
+    const exId = recette.ingest({ iaDir, projectDir, note, recette: r.recette, specAvant, specApres, tools, ctx: ctxNow, verifie: ensemble || undefined,
       consigne: note.text + (note.correction ? ` (correction demandée par Tom : ${note.correction})` : '') });
     const patch = { by: note.by === 'ia+claude' ? 'ia+claude' : 'claude' };
     if (exId && !note.exampleId) patch.exampleId = exId;
@@ -223,7 +251,8 @@ function clearCorrections(projectDir, todo) {
   }
 }
 
-function stopped(projectDir, todo) {
+function stopped(projectDir, todo, st) {
+  if (st && st.applied && st.applied.backup) { try { sk.restore(projectDir, st.applied.backup); } catch {} st.applied = null; }
   for (const n of store.loadNotes(projectDir)) if (todo.some(t => t.id === n.id) && n.state === 'en_cours') store.updateNote(projectDir, n.id, { state: 'a_faire' });
   return { ok: false, stopped: true, version: null, error: null };
 }

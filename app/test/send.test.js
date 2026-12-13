@@ -215,3 +215,117 @@ test('👎 sur une note de l’IA : renvoi chez Claude, sa recette devient la co
     assert.strictEqual(e.correction.ops[0].force, 1.2);
   } finally { await f.close(); }
 });
+
+// ---------- relecture finale ----------
+const job = require('../lib/job');
+const waitFor = async (cond, ms = 10000) => { const t0 = Date.now(); while (!cond()) { if (Date.now() - t0 > ms) throw new Error('délai'); await new Promise(r => setTimeout(r, 50)); } };
+const specOf = d => fs.readFileSync(path.join(d, 'source/spec.js'), 'utf8');
+
+test('une erreur inattendue ne laisse aucune note « en cours » et remet spec.js', async () => {
+  const { d, iaDir } = setup();
+  const before = specOf(d);
+  const f = await startFake({ reply });
+  try {
+    const a = store.addNote(d, { version: 1, start: 3, text: 'LOCAL zoom ici' });
+    const { done } = startSend(d, { iaDir, settings: { base: f.base, modele: 'qwen3:8b', embed: null },
+      localPass: async () => { throw new Error('panne imprévue'); } });
+    const r = await done;
+    assert.strictEqual(r.ok, false);
+    const n = notesById(d)[a.id];
+    assert.strictEqual(n.state, 'echec'); assert.match(n.error, /panne imprévue/);
+    assert.strictEqual(specOf(d), before);
+    assert.ok(!job.isRunning(d));
+  } finally { await f.close(); }
+});
+
+test('Arrêter pendant que Claude travaille : spec.js remis comme avant (pas de doublon au renvoi)', async () => {
+  const { d, iaDir } = setup();
+  const before = specOf(d);
+  const f = await startFake({ reply });
+  try {
+    store.addNote(d, { version: 1, start: 3, text: 'LOCAL zoom ici' });
+    store.addNote(d, { version: 1, start: 8, text: 'CLAUDE carte' });
+    const p = send(d, iaDir, f, { claude: 'slow' });
+    await waitFor(() => claudeRan(d));
+    job.stopJob(d);
+    const r = await p;
+    assert.ok(r.stopped);
+    assert.strictEqual(specOf(d), before);
+    assert.ok(store.loadNotes(d).every(n => n.state === 'a_faire'));
+  } finally { await f.close(); }
+});
+
+test('Arrêter pendant le passage de l’IA locale : elle s’arrête à la note suivante', async () => {
+  const { d, iaDir } = setup();
+  const f = await startFake({ reply, delayMs: 300 });
+  try {
+    for (const t of [2, 3, 4]) store.addNote(d, { version: 1, start: t, text: 'LOCAL zoom ' + t });
+    const p = send(d, iaDir, f);
+    await waitFor(() => f.requests.some(r => r.path === '/api/chat' || /chat/.test(r.url || '')) || f.requests.length >= 2);
+    job.stopJob(d);
+    const r = await p;
+    assert.ok(r.stopped);
+    assert.ok(f.requests.filter(q => JSON.stringify(q).includes('LOCAL')).length < 3);
+    assert.strictEqual(project.listVersions(d).length, 1);
+    assert.strictEqual(readBlock(specOf(d)).length, 0);
+  } finally { await f.close(); }
+});
+
+test('Arrêter pendant le rendu local : le moteur est tué, aucune version', async () => {
+  const { d, iaDir } = setup();
+  const before = specOf(d);
+  const f = await startFake({ reply });
+  try {
+    store.addNote(d, { version: 1, start: 3, text: 'LOCAL zoom ici' });
+    const t0 = Date.now();
+    const p = send(d, iaDir, f, { short: 'slow' });
+    await waitFor(() => fs.existsSync(path.join(d, 'moteur.log')));
+    job.stopJob(d);
+    const r = await p;
+    assert.ok(r.stopped);
+    assert.ok(Date.now() - t0 < 4500, 'le moteur aurait dû être tué');
+    assert.strictEqual(project.listVersions(d).length, 1);
+    assert.strictEqual(specOf(d), before);
+  } finally { await f.close(); }
+});
+
+test('Claude plante après avoir modifié spec.js : le rendu de secours ne garde que le travail de l’IA', async () => {
+  const { d, iaDir } = setup();
+  const f = await startFake({ reply });
+  try {
+    store.addNote(d, { version: 1, start: 3, text: 'LOCAL zoom ici' });
+    store.addNote(d, { version: 1, start: 5, text: 'MOITIE zoom et carte' });
+    store.addNote(d, { version: 1, start: 8, text: 'CLAUDE carte' });
+    const r = await send(d, iaDir, f, { claude: 'editcrash' });
+    assert.ok(r.ok, r.error);
+    const txt = specOf(d);
+    assert.ok(!txt.includes('CLAUDE-A-MOITIE'));
+    assert.strictEqual(readBlock(txt).length, 1); // la note partielle n'est pas dans le rendu de secours
+  } finally { await f.close(); }
+});
+
+test('👎 sur une note de l’IA : ses opérations quittent le bloc, Claude peut la refaire', async () => {
+  const { setVerdict } = require('../lib/feedback');
+  const { d, iaDir } = setup();
+  const f = await startFake({ reply });
+  try {
+    const a = store.addNote(d, { version: 1, start: 3, text: 'LOCAL zoom ici' });
+    assert.ok((await send(d, iaDir, f)).ok);
+    assert.strictEqual(readBlock(specOf(d))[0]._note, a.id);
+    setVerdict(d, a.id, { verdict: 'pas_bon', raison: 'trop fort' }, iaDir);
+    assert.strictEqual(readBlock(specOf(d)).length, 0);
+  } finally { await f.close(); }
+});
+
+test('deux notes faites par Claude dans le même envoi : les deux recettes justes sont vérifiées', async () => {
+  const { d, iaDir } = setup();
+  const f = await startFake({ reply });
+  try {
+    store.addNote(d, { version: 1, start: 4, text: 'CLAUDE une' });
+    store.addNote(d, { version: 1, start: 9, text: 'CLAUDE deux' });
+    assert.ok((await send(d, iaDir, f)).ok);
+    const cl = lib.loadExamples(iaDir).filter(e => e.auteur === 'claude');
+    assert.strictEqual(cl.length, 2);
+    assert.ok(cl.every(e => e.verifie === true));
+  } finally { await f.close(); }
+});
