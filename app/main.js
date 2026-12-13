@@ -7,6 +7,7 @@ const store = require('./lib/store');
 const project = require('./lib/project');
 const media = require('./lib/media');
 const job = require('./lib/job');
+const send = require('./lib/send');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'montage', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, bypassCSP: true } },
@@ -94,7 +95,7 @@ function registerIpc() {
   ipcMain.handle('delete-note', (_e, dir, id) => store.deleteNote(dir, id));
   ipcMain.handle('list-notes', (_e, dir) => store.loadNotes(dir));
   ipcMain.handle('start-job', (_e, dir, opts = {}) => {
-    const { done } = job.startJob(dir, { rushes: opts.rushes || null, onLog: s => win && win.webContents.send('job-log', dir, s) });
+    const { done } = send.startSend(dir, { rushes: opts.rushes || null, onLog: s => win && win.webContents.send('job-log', dir, s) });
     done.then(r => win && win.webContents.send('job-done', dir, r));
     return true;
   });

@@ -91,18 +91,36 @@ function recoverStaleLock(projectDir) {
   return true;
 }
 
-function startJob(projectDir, { claudePath = findClaude(), prefixArgs = [], cwd = ROOT, env = {}, rushes = null, onLog = () => {} } = {}) {
+// Réserve le projet (une seule tâche à la fois) : l'envoi complet (IA locale puis Claude) le garde du début à la fin.
+function claim(projectDir, noteIds = []) {
   recoverStaleLock(projectDir);
   if (isRunning(projectDir)) throw new Error('deja_en_cours');
+  const state = { child: null, stopped: false };
+  running.set(key(projectDir), state);
+  store.writeJson(lockFile(projectDir), { pid: null, owner: process.pid, startedAt: new Date().toISOString(), noteIds });
+  return state;
+}
+
+function release(projectDir) {
+  running.delete(key(projectDir));
+  fs.rmSync(lockFile(projectDir), { force: true });
+}
+
+// noteIds : seulement ces notes (« à faire » ou déjà « en cours » par l'envoi) ; claimed : le projet est déjà réservé
+// par l'appelant, qui le libère lui-même ; alsoDoneIds : notes faites par l'IA locale, rangées dans la même version ;
+// extraPrompt : ajouté à la fin du message ; onResult(result) : lecture du result.json avant qu'il soit effacé.
+function startJob(projectDir, { claudePath = findClaude(), prefixArgs = [], cwd = ROOT, env = {}, rushes = null, onLog = () => {},
+  noteIds = null, claimed = false, alsoDoneIds = [], extraPrompt = '', onResult = null } = {}) {
+  if (!claimed) { recoverStaleLock(projectDir); if (isRunning(projectDir)) throw new Error('deja_en_cours'); }
   if (!claudePath) throw new Error('claude_introuvable');
-  const todo = store.loadNotes(projectDir).filter(n => n.state === 'a_faire');
+  const todo = store.loadNotes(projectDir).filter(n => noteIds ? noteIds.includes(n.id) && (n.state === 'a_faire' || n.state === 'en_cours') : n.state === 'a_faire');
   if (!todo.length) throw new Error('rien_a_faire');
 
   const versions = project.listVersions(projectDir);
   const mode = versions.length ? 'corrections' : 'premier';
   const version = versions[versions.length - 1] || null;
   const rushList = rushes || project.scanProject(projectDir).rushes;
-  const prompt = buildPrompt({ projectDir, mode, version, notes: todo, rushes: rushList });
+  const prompt = buildPrompt({ projectDir, mode, version, notes: todo, rushes: rushList }) + (extraPrompt ? '\n\n' + extraPrompt : '');
 
   for (const n of todo) store.updateNote(projectDir, n.id, { state: 'en_cours', error: null });
   fs.rmSync(resultFile(projectDir), { force: true });
@@ -119,7 +137,8 @@ function startJob(projectDir, { claudePath = findClaude(), prefixArgs = [], cwd 
   const child = isCmd
     ? spawn([claudePath, ...args].map(cmdQuote).join(' '), { cwd, windowsHide: true, shell: true, env: spawnEnv })
     : spawn(claudePath, args, { cwd, windowsHide: true, env: spawnEnv });
-  const state = { child, stopped: false };
+  const state = claimed ? running.get(key(projectDir)) || { stopped: false } : { child: null, stopped: false };
+  state.child = child;
   running.set(key(projectDir), state);
   store.writeJson(lockFile(projectDir), { pid: child.pid, owner: process.pid, startedAt: new Date().toISOString(), noteIds: todo.map(n => n.id), logPath });
 
@@ -140,7 +159,8 @@ function startJob(projectDir, { claudePath = findClaude(), prefixArgs = [], cwd 
     const finish = (code, spawnErr) => {
       if (finished) return; finished = true;
       log.end();
-      running.delete(key(projectDir));
+      if (!claimed) running.delete(key(projectDir));
+      else state.child = null;
       const ids = new Set(todo.map(n => n.id));
       const fail = msg => {
         for (const n of store.loadNotes(projectDir)) if (ids.has(n.id) && n.state === 'en_cours') store.updateNote(projectDir, n.id, { state: 'echec', error: msg });
@@ -155,6 +175,7 @@ function startJob(projectDir, { claudePath = findClaude(), prefixArgs = [], cwd 
           res = fail(`Claude s'est arrêté avec une erreur (${spawnErr ? spawnErr.message : 'code ' + code}).\n${tail.slice(-1500)}`);
         } else {
           const result = store.readJson(resultFile(projectDir), null);
+          if (result && onResult) { try { onResult(result); } catch (e) { onLog(`\n(lecture des recettes : ${e.message})\n`); } }
           if (!result || !Array.isArray(result.notes)) {
             res = fail(`Claude a fini sans dire ce qu'il a fait (pas de result.json).\n${tail.slice(-1500)}`);
           } else {
@@ -165,7 +186,7 @@ function startJob(projectDir, { claudePath = findClaude(), prefixArgs = [], cwd 
               if (!fs.existsSync(result.render)) {
                 res = fail(`Claude annonce un rendu introuvable : ${result.render}`);
               } else {
-                version = project.registerVersion(projectDir, result.render, doneIds);
+                version = project.registerVersion(projectDir, result.render, [...alsoDoneIds, ...doneIds]);
                 project.setTrackedRender(projectDir, result.render);
               }
             }
@@ -184,7 +205,7 @@ function startJob(projectDir, { claudePath = findClaude(), prefixArgs = [], cwd 
         res = fail(`Erreur en lisant le retour de Claude : ${e.message}`);
       }
       fs.rmSync(resultFile(projectDir), { force: true });
-      fs.rmSync(lockFile(projectDir), { force: true });
+      if (!claimed) fs.rmSync(lockFile(projectDir), { force: true });
       resolve(res);
     };
     child.on('error', e => finish(null, e));
@@ -197,7 +218,7 @@ function stopJob(projectDir) {
   const st = running.get(key(projectDir));
   if (st) {
     st.stopped = true;
-    spawnSync('taskkill', ['/PID', String(st.child.pid), '/T', '/F'], { windowsHide: true });
+    if (st.child) spawnSync('taskkill', ['/PID', String(st.child.pid), '/T', '/F'], { windowsHide: true });
     return;
   }
   // Pas de tâche dans cette session : on ne tue rien (le pid a pu être réutilisé), on remet les notes.
@@ -208,8 +229,10 @@ function stopJob(projectDir) {
 function stopAll() {
   for (const st of running.values()) {
     st.stopped = true;
-    spawnSync('taskkill', ['/PID', String(st.child.pid), '/T', '/F'], { windowsHide: true });
+    if (st.child) spawnSync('taskkill', ['/PID', String(st.child.pid), '/T', '/F'], { windowsHide: true });
   }
 }
 
-module.exports = { pickClaude, stopAll, findClaude, buildPrompt, startJob, stopJob, isRunning, recoverStaleLock, ALLOWED_TOOLS, ROOT };
+function isStopped(projectDir) { const st = running.get(key(projectDir)); return !!(st && st.stopped); }
+
+module.exports = { pickClaude, stopAll, findClaude, buildPrompt, startJob, stopJob, isRunning, isStopped, recoverStaleLock, claim, release, noteLine, resultFile, ALLOWED_TOOLS, ROOT };
