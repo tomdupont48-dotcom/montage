@@ -56,3 +56,15 @@ test('loadWords lit timeline.json', () => {
 test('loadWords sans fichier renvoie []', () => {
   assert.deepEqual(project.loadWords(tmp()), []);
 });
+
+test('syncTracked : vidéo suivie changée → nouvelle version ; copie disparue → pas de plantage', () => {
+  const d = tmp();
+  const src = touch(d, 'output/final.mp4', 'A');
+  project.registerVersion(d, src, []);
+  project.setTrackedRender(d, src);
+  assert.equal(project.syncTracked(d), null);
+  fs.writeFileSync(src, 'BBBB');
+  assert.equal(project.syncTracked(d).n, 2);
+  fs.unlinkSync(path.join(d, '.montage', 'versions', 'v2.mp4'));
+  assert.doesNotThrow(() => project.syncTracked(d));
+});

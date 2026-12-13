@@ -20,16 +20,22 @@ const key = d => path.resolve(d).toLowerCase();
 const lockFile = d => path.join(store.montageDir(d), 'job.lock');
 const resultFile = d => path.join(store.montageDir(d), 'result.json');
 
-function findClaude() {
-  if (process.env.MONTAGE_CLAUDE && fs.existsSync(process.env.MONTAGE_CLAUDE)) return process.env.MONTAGE_CLAUDE;
-  const candidates = [
-    path.join(os.homedir(), '.local', 'bin', 'claude.exe'),
-    path.join(process.env.APPDATA || '', 'npm', 'claude.cmd'),
-  ];
-  const w = spawnSync('where', ['claude'], { encoding: 'utf8', windowsHide: true });
-  if (w.status === 0) candidates.unshift(...w.stdout.split(/\r?\n/).filter(Boolean));
-  return candidates.find(c => c && fs.existsSync(c)) || null;
+const RUNNABLE = /\.(exe|cmd|bat)$/i;
+// Premier candidat qui existe et qui peut être lancé tel quel sous Windows.
+function pickClaude(candidates) {
+  return candidates.find(c => c && RUNNABLE.test(c) && fs.existsSync(c)) || null;
 }
+
+function findClaude() {
+  const candidates = [process.env.MONTAGE_CLAUDE, path.join(os.homedir(), '.local', 'bin', 'claude.exe')];
+  const w = spawnSync('where', ['claude'], { encoding: 'utf8', windowsHide: true });
+  if (w.status === 0) candidates.push(...w.stdout.split(/\r?\n/).filter(Boolean));
+  candidates.push(path.join(process.env.APPDATA || '', 'npm', 'claude.cmd'));
+  return pickClaude(candidates);
+}
+
+// cmd.exe ne sait pas recevoir un tableau d'arguments : on met chacun entre guillemets.
+const cmdQuote = a => `"${String(a).replace(/"/g, '""')}"`;
 
 const fmt = t => t.toFixed(2).replace('.', ',') + ' s';
 
@@ -69,19 +75,15 @@ function buildPrompt({ projectDir, mode, version, notes, rushes }) {
   return L.join('\n');
 }
 
-function pidAlive(pid) {
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
-}
-
+// Une tâche n'existe que dans cette session de l'appli (les enfants meurent avec elle) :
+// un verrou qui n'est pas dans « running » vient d'une session précédente, il est orphelin.
 function isRunning(projectDir) {
-  if (running.has(key(projectDir))) return true;
-  const lock = store.readJson(lockFile(projectDir), null);
-  return !!(lock && pidAlive(lock.pid));
+  return running.has(key(projectDir));
 }
 
 function recoverStaleLock(projectDir) {
   const lock = store.readJson(lockFile(projectDir), null);
-  if (!lock || running.has(key(projectDir)) || pidAlive(lock.pid)) return false;
+  if (!lock || running.has(key(projectDir))) return false;
   for (const n of store.loadNotes(projectDir)) {
     if (n.state === 'en_cours') store.updateNote(projectDir, n.id, { state: 'echec', error: 'L\'appli a été fermée pendant que Claude travaillait.' });
   }
@@ -113,13 +115,13 @@ function startJob(projectDir, { claudePath = findClaude(), prefixArgs = [], cwd 
   const args = [...prefixArgs, '-p', '--output-format', 'stream-json', '--verbose',
     '--allowedTools', ALLOWED_TOOLS, '--add-dir', projectDir];
   const isCmd = /\.(cmd|bat)$/i.test(claudePath);
-  const child = spawn(isCmd ? `"${claudePath}"` : claudePath, args, {
-    cwd, windowsHide: true, shell: isCmd,
-    env: { ...process.env, ...env, MONTAGE_PROJECT: projectDir },
-  });
+  const spawnEnv = { ...process.env, ...env, MONTAGE_PROJECT: projectDir };
+  const child = isCmd
+    ? spawn([claudePath, ...args].map(cmdQuote).join(' '), { cwd, windowsHide: true, shell: true, env: spawnEnv })
+    : spawn(claudePath, args, { cwd, windowsHide: true, env: spawnEnv });
   const state = { child, stopped: false };
   running.set(key(projectDir), state);
-  store.writeJson(lockFile(projectDir), { pid: child.pid, startedAt: new Date().toISOString(), noteIds: todo.map(n => n.id), logPath });
+  store.writeJson(lockFile(projectDir), { pid: child.pid, owner: process.pid, startedAt: new Date().toISOString(), noteIds: todo.map(n => n.id), logPath });
 
   let tail = '';
   const onData = d => {
@@ -198,10 +200,16 @@ function stopJob(projectDir) {
     spawnSync('taskkill', ['/PID', String(st.child.pid), '/T', '/F'], { windowsHide: true });
     return;
   }
-  const lock = store.readJson(lockFile(projectDir), null);
-  if (lock && pidAlive(lock.pid)) spawnSync('taskkill', ['/PID', String(lock.pid), '/T', '/F'], { windowsHide: true });
+  // Pas de tâche dans cette session : on ne tue rien (le pid a pu être réutilisé), on remet les notes.
   for (const n of store.loadNotes(projectDir)) if (n.state === 'en_cours') store.updateNote(projectDir, n.id, { state: 'a_faire' });
   fs.rmSync(lockFile(projectDir), { force: true });
 }
 
-module.exports = { findClaude, buildPrompt, startJob, stopJob, isRunning, recoverStaleLock, ALLOWED_TOOLS, ROOT };
+function stopAll() {
+  for (const st of running.values()) {
+    st.stopped = true;
+    spawnSync('taskkill', ['/PID', String(st.child.pid), '/T', '/F'], { windowsHide: true });
+  }
+}
+
+module.exports = { pickClaude, stopAll, findClaude, buildPrompt, startJob, stopJob, isRunning, recoverStaleLock, ALLOWED_TOOLS, ROOT };

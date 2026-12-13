@@ -63,4 +63,16 @@ function loadWords(projectDir) {
   return tl.words.map(w => ({ text: w.text, start: w.start, end: w.end }));
 }
 
-module.exports = { scanProject, listVersions, registerVersion, trackedRender, setTrackedRender, loadWords };
+// Si la vidéo suivie a changé hors de l'appli (correction faite dans le chat), elle devient une version.
+function syncTracked(projectDir) {
+  const tracked = trackedRender(projectDir);
+  const versions = listVersions(projectDir);
+  if (!tracked || !versions.length || !fs.existsSync(tracked)) return null;
+  const a = fs.statSync(tracked);
+  let b = null;
+  try { b = fs.statSync(versions[versions.length - 1].file); } catch { /* copie disparue */ }
+  if (b && a.size === b.size && a.mtimeMs <= b.mtimeMs + 1000) return null;
+  return registerVersion(projectDir, tracked, []);
+}
+
+module.exports = { syncTracked, scanProject, listVersions, registerVersion, trackedRender, setTrackedRender, loadWords };

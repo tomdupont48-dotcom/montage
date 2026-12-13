@@ -123,3 +123,32 @@ test('corrections : un rendu à un autre chemin devient la vidéo suivie', async
   assert.equal(r.ok, true, r.error);
   assert.equal(project.trackedRender(d), path.join(d, 'output', 'rendu.mp4'));
 });
+
+test('.cmd : un chemin de projet avec espaces arrive entier à --add-dir', async () => {
+  const d = setup();
+  store.addNote(d, { version: 1, start: 1, end: 2, text: 'zoom' });
+  const cmd = path.join(__dirname, '..', 'test-ui', 'fake-claude.cmd');
+  const r = await job.startJob(d, { claudePath: cmd, cwd: os.tmpdir(), env: { FAKE_MODE: 'ok' } }).done;
+  assert.equal(r.ok, true, r.error);
+  const argv = JSON.parse(fs.readFileSync(path.join(d, '.montage', 'argv.json'), 'utf8'));
+  assert.equal(argv[argv.indexOf('--add-dir') + 1], d);
+  assert.equal(argv[argv.indexOf('--allowedTools') + 1], job.ALLOWED_TOOLS);
+});
+
+test("pickClaude ignore les fichiers sans extension exécutable", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pick-'));
+  const sh = path.join(d, 'claude'); fs.writeFileSync(sh, '');
+  const cmd = path.join(d, 'claude.cmd'); fs.writeFileSync(cmd, '');
+  assert.equal(job.pickClaude([sh, cmd]), cmd);
+  assert.equal(job.pickClaude([sh]), null);
+});
+
+test("verrou d'une autre session de l'appli (pid vivant réutilisé) : considéré orphelin", () => {
+  const d = setup();
+  const a = store.addNote(d, { version: 1, start: 1, end: 2, text: 'zoom' });
+  store.updateNote(d, a.id, { state: 'en_cours' });
+  fs.writeFileSync(path.join(d, '.montage', 'job.lock'), JSON.stringify({ pid: process.pid, owner: -1, startedAt: 'x', noteIds: [a.id] }));
+  assert.equal(job.isRunning(d), false);
+  assert.equal(job.recoverStaleLock(d), true);
+  assert.equal(store.loadNotes(d)[0].state, 'echec');
+});

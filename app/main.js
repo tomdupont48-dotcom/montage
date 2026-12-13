@@ -43,16 +43,6 @@ const saveState = s => { fs.mkdirSync(path.dirname(stateFile()), { recursive: tr
 
 let win;
 
-// Si la vidéo suivie a changé hors de l'appli (correction faite dans le chat), on en fait une version.
-function syncTracked(dir) {
-  const tracked = project.trackedRender(dir);
-  const versions = project.listVersions(dir);
-  if (!tracked || !fs.existsSync(tracked) || !versions.length) return;
-  const last = versions[versions.length - 1];
-  const a = fs.statSync(tracked), b = fs.statSync(last.file);
-  if (a.size !== b.size || a.mtimeMs > b.mtimeMs + 1000) project.registerVersion(dir, tracked, []);
-}
-
 async function openProject(dir) {
   job.recoverStaleLock(dir);
   const scan = project.scanProject(dir);
@@ -60,7 +50,7 @@ async function openProject(dir) {
     project.registerVersion(dir, scan.renders[0], []);
     project.setTrackedRender(dir, scan.renders[0]);
   }
-  syncTracked(dir);
+  if (!job.isRunning(dir)) project.syncTracked(dir);
   saveState({ lastProject: dir });
   return {
     dir, name: path.basename(dir), scan,
@@ -114,6 +104,10 @@ function registerIpc() {
 }
 
 if (process.env.MONTAGE_USERDATA) app.setPath('userData', process.env.MONTAGE_USERDATA);
+
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('before-quit', () => job.stopAll());
 
 app.whenReady().then(() => {
   protocol.handle('montage', serveFile);

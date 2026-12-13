@@ -9,16 +9,20 @@ function showChooser(project, onChosen) {
   box.hidden = false;
 }
 
+// Garde le choix des rushes et le texte tapé quand l'écran est redessiné.
+const firstEditState = { dir: null, chosen: null, text: '' };
+
 function showFirstEdit(project, { running, onSend }) {
   running = running || !project.claudeFound;
   const box = $('first-edit');
-  const chosen = new Set(project.scan.rushes);
+  if (firstEditState.dir !== project.dir) Object.assign(firstEditState, { dir: project.dir, chosen: new Set(project.scan.rushes), text: '' });
+  const chosen = firstEditState.chosen;
   const grid = el('div', { class: 'rush-grid' });
   for (const r of project.scan.rushes) {
     const img = el('img', { alt: '' });
     const dur = el('div', { class: 'dur' }, '…');
     const card = el('div', {
-      class: 'rush', title: r, onclick: () => {
+      class: 'rush' + (chosen.has(r) ? '' : ' off'), title: r, onclick: () => {
         if (chosen.has(r)) chosen.delete(r); else chosen.add(r);
         card.classList.toggle('off', !chosen.has(r));
         update();
@@ -33,8 +37,9 @@ function showFirstEdit(project, { running, onSend }) {
   const ta = el('textarea', { rows: 5, placeholder: 'Ex. : fais-moi un short sur l\'histoire du Louvre, face caméra sobre, 30 secondes.' });
   const send = el('button', { class: 'primary big' }, 'Envoyer à Claude');
   function update() { send.disabled = running || !chosen.size || (!ta.value.trim() && !pendingRequest); }
-  ta.addEventListener('input', update);
-  send.addEventListener('click', () => onSend({ text: ta.value.trim(), rushes: [...chosen] }));
+  ta.value = firstEditState.text;
+  ta.addEventListener('input', () => { firstEditState.text = ta.value; update(); });
+  send.addEventListener('click', () => { const text = ta.value.trim(); firstEditState.text = ''; onSend({ text, rushes: [...chosen] }); });
 
   box.replaceChildren(...[
     el('h2', {}, 'Demander un montage'),
