@@ -267,7 +267,7 @@ function drawStrip() {
   const W = strip.clientWidth, H = strip.clientHeight, dpr = window.devicePixelRatio || 1;
   strip.width = W * dpr; strip.height = H * dpr;
   const g = strip.getContext('2d'); g.scale(dpr, dpr);
-  g.fillStyle = '#fbf9f5'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#fafafc'; g.fillRect(0, 0, W, H);
   const d = info && info.probe.duration;
   if (!d) return;
   const th = info.thumbs, h = H - 18;
@@ -286,7 +286,7 @@ function drawStrip() {
     g.beginPath(); g.moveTo(x - 6, 0); g.lineTo(x + 6, 0); g.lineTo(x, 11); g.fill();
   }
   const px = (player.currentTime || 0) / d * W;
-  g.fillStyle = '#c4553f'; g.fillRect(px - 1, 0, 2, H);
+  g.fillStyle = '#ff3b30'; g.fillRect(px - 1, 0, 2, H);
 }
 function seekFromTouch(e) {
   if (!info) return;
